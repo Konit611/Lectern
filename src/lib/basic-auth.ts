@@ -29,11 +29,43 @@ export function checkBasicAuth(
   return userOk && passOk ? "ok" : "unauthorized";
 }
 
-function safeEqual(a: string, b: string): boolean {
+export function safeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder();
   const x = enc.encode(a);
   const y = enc.encode(b);
   let diff = x.length ^ y.length;
   for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
   return diff === 0;
+}
+
+// ── 로그인 쿠키 ──────────────────────────────────────────────────────────────
+// iPhone "홈 화면에 추가" 앱은 Safari와 쿠키가 따로이고 Basic Auth 창을 띄우지 않을 수 있다.
+// 그래서 Basic Auth나 로그인 폼이 성공하면 서명된 쿠키를 주고, 다음부터는 쿠키로 들어온다.
+// 쿠키 값은 비밀번호로 서명한 값이라 비밀번호를 바꾸면 모든 쿠키가 무효가 된다.
+
+export const AUTH_COOKIE = "lectern_auth";
+export const AUTH_COOKIE_MAX_AGE = 60 * 60 * 24 * 180; // 180일
+
+export async function authCookieValue(user: string, password: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(password), { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+  ]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`lectern-v1:${user}`));
+  return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function checkAuthCookie(
+  cookie: string | undefined,
+  expectedUser: string | undefined,
+  expectedPassword: string | undefined,
+): Promise<boolean> {
+  if (!cookie || !expectedUser || !expectedPassword) return false;
+  return safeEqual(cookie, await authCookieValue(expectedUser, expectedPassword));
+}
+
+/** 로그인 뒤 돌아갈 곳. 같은 사이트의 경로만 (`//evil.com`, `https://…` 금지) */
+export function safeNextPath(next: string | null | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
+  return next;
 }

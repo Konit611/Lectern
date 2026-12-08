@@ -68,7 +68,8 @@ const SAMPLE: SeedChapter[] = [
 ];
 
 async function main() {
-  const { db, pgClient } = await import("../src/db");
+  const { getDb, closeDb } = await import("../src/db");
+  const db = getDb();
   const { books, chapters, sentences } = await import("../src/db/schema");
   const { and, eq } = await import("drizzle-orm");
 
@@ -110,7 +111,7 @@ async function main() {
     console.log(`seeded book #${book.id}: ${SAMPLE.length} chapters, ${paragraphNo} paragraphs, ${order} sentences`);
   });
 
-  await pgClient.end();
+  await closeDb();
 }
 
 main().catch((err) => {
