@@ -22,14 +22,20 @@ async function ReadContent({ params, searchParams }: PageProps<"/books/[id]/read
   const sp = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-  const [toc, pos] = await Promise.all([getBookToc(id), getProgress(id)]);
+  // 장 번호가 주소에 있으면 본문도 목차·진행 위치와 함께 불러온다 (DB 왕복을 줄인다)
+  const chParam = one(sp.ch);
+  const requested = chParam != null && /^\d+$/.test(chParam) ? Number(chParam) : null;
+  const [toc, pos, early] = await Promise.all([
+    getBookToc(id),
+    getProgress(id),
+    requested != null ? getChapter(id, requested) : null,
+  ]);
   if (!toc || toc.chapters.length === 0) notFound();
 
-  const chParam = one(sp.ch);
-  const chapterOrder = chParam != null && /^\d+$/.test(chParam) ? Number(chParam) : (pos?.chapterOrder ?? toc.chapters[0].order);
+  const chapterOrder = requested ?? pos?.chapterOrder ?? toc.chapters[0].order;
   const tocIndex = toc.chapters.findIndex((c) => c.order === chapterOrder);
   if (tocIndex < 0) notFound();
-  const chapter = await getChapter(id, chapterOrder);
+  const chapter = early ?? (await getChapter(id, chapterOrder));
   if (!chapter) notFound();
 
   const ids = chapter.paragraphs.flatMap((p) => p.sentences.map((s) => s.id));
