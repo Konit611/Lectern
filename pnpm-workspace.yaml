@@ -1,3 +1,6 @@
+# pnpm 12는 CI(Vercel)에서 허용/거부를 정하지 않은 빌드 스크립트가 있으면 설치를 실패시킨다.
+# 모두 거부: esbuild(tsx·drizzle-kit·vitest가 씀)는 플랫폼별 바이너리 패키지로 동작하고, 앱 빌드(Next/SWC)는 쓰지 않는다.
 allowBuilds:
+  esbuild: false
   sharp: false
   unrs-resolver: false
