@@ -49,6 +49,8 @@ function llmDownAfter(n: number): LlmChecker {
   };
 }
 
+const testBook = { language: "en" as const, form: "prose" as const, authorDied: 1900 };
+
 const noFetch = (async () => {
   throw new Error("network must not be used");
 }) as typeof fetch;
@@ -56,7 +58,7 @@ const noFetch = (async () => {
 describe.skipIf(!db)("importGutenbergBook (local DB)", () => {
   it("stops when Ollama goes away midway, keeps finished paragraphs, and resumes", async () => {
     const d = dirs();
-    const first = await importGutenbergBook(ID, { db: db!, llm: llmDownAfter(1), ...d, fetchImpl: noFetch }).catch((e) => e);
+    const first = await importGutenbergBook(ID, { db: db!, llm: llmDownAfter(1), ...d, fetchImpl: noFetch, config: testBook }).catch((e) => e);
     expect(first).toBeInstanceOf(LlmStoppedError);
     const cached = new SegmentCache(cachePath(d.segmentsDir, ID, "fake:1")).load();
     // 1문단(후보 1개)은 끝났고, 2문단 첫 질문에서 꺼짐
@@ -64,7 +66,7 @@ describe.skipIf(!db)("importGutenbergBook (local DB)", () => {
     const books = await db!.select().from(schema.books).where(and(eq(schema.books.source, SOURCE), eq(schema.books.sourceId, ID)));
     expect(books).toEqual([]);
 
-    const done = await importGutenbergBook(ID, { db: db!, llm: llmDownAfter(1000), ...d, fetchImpl: noFetch });
+    const done = await importGutenbergBook(ID, { db: db!, llm: llmDownAfter(1000), ...d, fetchImpl: noFetch, config: testBook });
     expect(done).toMatchObject({ chapters: 2, paragraphs: 3, title: "Tiny Book", model: "fake:1", downloaded: false });
     expect(done.segmentedNow).toBe(2);
     // nosplit → "and then" 앞 경계가 지워져 2문단은 한 문장
@@ -73,8 +75,25 @@ describe.skipIf(!db)("importGutenbergBook (local DB)", () => {
 
   it("refuses a second import before doing any work", async () => {
     const d = dirs();
-    const err = await importGutenbergBook(ID, { db: db!, llm: null, ...d, fetchImpl: noFetch }).catch((e) => e);
+    const err = await importGutenbergBook(ID, { db: db!, llm: null, ...d, fetchImpl: noFetch, config: testBook }).catch((e) => e);
     expect(err?.name).toBe("BookExistsError");
+  });
+});
+
+describe("rights check", () => {
+  it("refuses books whose author died after 1962, before any work", async () => {
+    const err = await importGutenbergBook("12345", {
+      db: null as never,
+      llm: null,
+      fetchImpl: noFetch,
+      config: { language: "ja", form: "prose", authorDied: 1965 },
+    }).catch((e) => e);
+    expect(err?.name).toBe("RightsError");
+  });
+
+  it("refuses books with an unknown author death year", async () => {
+    const err = await importGutenbergBook("12345", { db: null as never, llm: null, fetchImpl: noFetch, config: { language: "en", form: "prose" } }).catch((e) => e);
+    expect(err?.name).toBe("RightsError");
   });
 });
 

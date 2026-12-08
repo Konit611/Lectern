@@ -148,3 +148,40 @@ describe("parseGutenbergHtml without pg-header/pg-footer", () => {
     expect(() => parseGutenbergHtml("<html><body><h2>I.</h2><p>Text.</p></body></html>")).toThrow();
   });
 });
+
+describe("parseGutenbergHtml (羅生門 #1982, Japanese)", () => {
+  const html = readFileSync("data/raw/1982.html", "utf8");
+  const book = parseGutenbergHtml(html, { language: "ja", startAfter: "芥川龍之介", singleChapter: "羅生門" });
+  const paragraphs = book.chapters.flatMap((c) => c.paragraphs.map((p) => p.text));
+
+  it("is one chapter titled 羅生門 without the English note, title or author lines", () => {
+    expect(book.chapters.map((c) => c.title)).toEqual(["羅生門"]);
+    const all = paragraphs.join("\n");
+    // 원문에 "Sentimentalisme"이 있으므로 영어 글자 자체가 아니라 안내문을 확인한다
+    for (const s of ["digitizer", "Gutenberg", "RASHOMON", "AKUTAGAWA", "Japanese-capable"]) expect(all).not.toContain(s);
+    expect(all).toContain("Sentimentalisme");
+    expect(paragraphs[0].startsWith("或日の暮方の事である。")).toBe(true);
+  });
+
+  it("splits paragraphs at the indent and removes wrapping newlines", () => {
+    expect(paragraphs).toHaveLength(34);
+    for (const p of paragraphs) {
+      expect(p).not.toMatch(/\n/);
+      expect(p.startsWith("　")).toBe(false);
+    }
+    expect(paragraphs[1].startsWith("何故かと云うと")).toBe(true);
+    // 1917년 판의 끝 문장 (「下人の行方は、誰も知らない。」는 나중 개정판)
+    expect(paragraphs.at(-1)).toBe("下人は、既に、雨を冒して、京都の町へ強盗を働きに急いでいた。");
+  });
+
+  it("keeps mid-line ideographic spaces and reading parentheses", () => {
+    const all = paragraphs.join("");
+    expect(all).toContain("勿論　下人は");
+    expect(all).toContain("鴉の糞（くそ）");
+  });
+
+  it("leaves Meditations unchanged when language is not given", () => {
+    const m = parseGutenbergHtml(HTML, MEDITATIONS);
+    expect(m.chapters.reduce((n, c) => n + c.paragraphs.length, 0)).toBe(527);
+  });
+});

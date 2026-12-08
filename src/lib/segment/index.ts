@@ -1,5 +1,6 @@
 // S3: 문단 하나 → 문장 배열. 원문은 한 글자도 바뀌지 않는다. 스펙: docs/specs/S3.md
 import { findCandidates } from "./candidates";
+import { japaneseCuts } from "./japanese";
 import { primaryCuts } from "./primary";
 import { removeCrossRefCuts } from "./rules";
 import {
@@ -21,9 +22,16 @@ export function slicePieces(text: string, cuts: number[]): string[] {
 
 export async function segmentParagraph(
   text: string,
-  opts: { llm?: LlmChecker } = {},
+  opts: { llm?: LlmChecker; language?: "en" | "ja" | "ko" } = {},
 ): Promise<SegmentResult> {
   const { llm } = opts;
+
+  // 일본어: 규칙만 (。！？, 「」 안은 자르지 않음). LLM 없음
+  if (opts.language === "ja") {
+    const pieces = slicePieces(text, japaneseCuts(text));
+    const sentences = pieces.map((p) => p.trim()).filter((s) => s.length > 0);
+    return { sentences, changes: [], warnings: [], stats: { candidates: 0, longSentencesSkipped: 0 } };
+  }
   const warnings: string[] = [];
   const changes: BoundaryChange[] = [];
 

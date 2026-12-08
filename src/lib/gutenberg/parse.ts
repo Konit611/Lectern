@@ -1,5 +1,6 @@
 // S2: 구텐베르크 HTML → 본문 장·문단. 순수 함수 (네트워크·DB 없음). 스펙: docs/specs/S2.md
 import * as cheerio from "cheerio";
+import { splitJapaneseParagraphs } from "./japanese";
 
 export type ParsedParagraph = {
   /** 원문의 절 번호 ("2", "IV"). 마침표는 뺀다. 없으면 null */
@@ -13,7 +14,15 @@ export type ParsedChapter = { title: string; paragraphs: ParsedParagraph[] };
 
 export type ParsedBook = { title: string; author: string; chapters: ParsedChapter[] };
 
-export type ParseOptions = { chapterFilter?: (title: string) => boolean };
+export type ParseOptions = {
+  chapterFilter?: (title: string) => boolean;
+  /** 'ja'면 한 <p> 안을 전각 공백 들여쓰기로 문단을 나누고 줄바꿈은 지운다 (S6). 기본 'en' */
+  language?: "en" | "ja" | "ko";
+  /** 이 글자와 같은 문단(<p>)까지는 본문이 아니다 (안내문·제목·저자 줄 건너뛰기) */
+  startAfter?: string;
+  /** 장 제목(h2)이 없는 책: 본문 전체를 이 제목의 장 하나로 */
+  singleChapter?: string;
+};
 
 /** 줄바꿈·연속 공백 → 공백 하나, 앞뒤 공백 제거. 그 외 글자는 바꾸지 않는다 */
 export function normalizeWhitespace(s: string): string {
@@ -79,6 +88,7 @@ export function parseGutenbergHtml(html: string, opts: ParseOptions = {}): Parse
   let inBody = hasHeader;
   let sawStart = false;
   let sawEnd = false;
+  let started = !opts.startAfter;
   
   $("h2, p").each((_, el) => {
     const raw = $(el).text();
@@ -98,10 +108,25 @@ export function parseGutenbergHtml(html: string, opts: ParseOptions = {}): Parse
     if (!inBody) return;
     
     const tag = el.tagName;
+    if (!started) {
+      if (tag === "p" && normalizeWhitespace(raw) === opts.startAfter) started = true;
+      return;
+    }
+    if (opts.singleChapter && !currentChapter) {
+      currentChapter = { title: opts.singleChapter, paragraphs: [] };
+      chapters.push(currentChapter);
+    }
     if (tag === "h2") {
+      if (opts.singleChapter) return;
       currentChapter = { title: normalizeWhitespace(raw), paragraphs: [] };
       chapters.push(currentChapter);
     } else if (tag === "p" && currentChapter) {
+      if (opts.language === "ja") {
+        for (const text of splitJapaneseParagraphs(raw)) {
+          currentChapter.paragraphs.push({ label: null, text, hasCorruptionMark: false });
+        }
+        return;
+      }
       const { text: noMarks, hadMark } = stripCorruptionMarks(raw);
       const norm = normalizeWhitespace(noMarks);
       if (norm === "") return;

@@ -40,7 +40,14 @@ export async function listBooks(): Promise<BookListItem[]> {
 }
 
 export type TocChapter = { order: number; title: string; sentences: number; firstOrder: number };
-export type BookToc = { id: number; title: string; author: string; totalSentences: number; chapters: TocChapter[] };
+export type BookToc = {
+  id: number;
+  title: string;
+  author: string;
+  language: string;
+  totalSentences: number;
+  chapters: TocChapter[];
+};
 
 export async function getBookToc(bookId: number): Promise<BookToc | null> {
   "use cache";
@@ -66,6 +73,7 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
     id: book.id,
     title: book.title,
     author: book.author,
+    language: book.language,
     totalSentences: tocChapters.reduce((n, c) => n + c.sentences, 0),
     chapters: tocChapters,
   };

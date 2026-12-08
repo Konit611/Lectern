@@ -9,7 +9,8 @@ import { createInterface } from "node:readline/promises";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "../src/db/schema";
-import { BookExistsError, checkOllama, importGutenbergBook, LlmStoppedError } from "../src/lib/import";
+import { bookConfig } from "../src/lib/gutenberg/books";
+import { BookExistsError, checkOllama, importGutenbergBook, LlmStoppedError, RightsError } from "../src/lib/import";
 import { createOllamaChecker } from "../src/lib/segment";
 
 config({ path: [".env.local", ".env"], quiet: true });
@@ -88,7 +89,9 @@ async function main() {
 
   // LLM: 꺼져 있으면 라이브러리 + 규칙만으로 가져오고 경고를 남긴다 (캐시 파일도 따로)
   let llm = null;
-  if (args.noLlm) {
+  if (bookConfig(args.id).language !== "en") {
+    log(`language ${bookConfig(args.id).language}: rule-based sentence splitting (no LLM)`);
+  } else if (args.noLlm) {
     log("LLM step disabled (--no-llm)");
   } else {
     const check = await checkOllama(args.model);
@@ -123,6 +126,9 @@ async function main() {
     if (err instanceof BookExistsError) {
       log(`STOPPED: ${err.message} Nothing was changed.`);
       process.exitCode = 2;
+    } else if (err instanceof RightsError) {
+      log(`STOPPED: ${err.message}`);
+      process.exitCode = 4;
     } else if (err instanceof LlmStoppedError) {
       log(`STOPPED: ${err.message}`);
       process.exitCode = 3;

@@ -1,7 +1,7 @@
 // S4: 받기 → 파싱 → 문장 분리(이어하기) → DB 저장. CLI(scripts/import.ts)와 나중의 작업 프로그램이 같이 쓴다.
 import { and, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
-import { bookConfig } from "@/lib/gutenberg/books";
+import { bookConfig, rightsProblem, type BookConfig } from "@/lib/gutenberg/books";
 import { parseGutenbergHtml } from "@/lib/gutenberg/parse";
 import { segmentParagraph, type BoundaryChange, type LlmChecker } from "@/lib/segment";
 import { cachePath, paragraphKey, SegmentCache, textHash, type CachedParagraph } from "./cache";
@@ -21,6 +21,8 @@ export type ImportOptions = {
   segmentsDir?: string;
   fetchImpl?: typeof fetch;
   log?: (line: string) => void;
+  /** 기본은 books.ts의 설정 (테스트에서 바꿔 끼운다) */
+  config?: BookConfig;
 };
 
 export type ImportSummary = SaveSummary & {
@@ -46,8 +48,21 @@ export class LlmStoppedError extends Error {
   }
 }
 
+/** 저작권 기준(docs/specs/S6.md)을 넘는 책 */
+export class RightsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RightsError";
+  }
+}
+
 export async function importGutenbergBook(id: string, opts: ImportOptions): Promise<ImportSummary> {
   const log = opts.log ?? (() => {});
+  const config = opts.config ?? bookConfig(id);
+  const rights = rightsProblem(config);
+  if (rights) throw new RightsError(`book ${id} is not imported: ${rights}`);
+  // 영어만 LLM 확인을 쓴다
+  const llm = config.language === "en" ? opts.llm : null;
   const started = Date.now();
   const elapsed = () => Math.round((Date.now() - started) / 1000);
 
@@ -66,13 +81,13 @@ export async function importGutenbergBook(id: string, opts: ImportOptions): Prom
   log(raw.downloaded ? `downloaded ${raw.path}` : `using saved ${raw.path}`);
 
   // 2. 파싱
-  const parsed = parseGutenbergHtml(raw.html, bookConfig(id));
+  const parsed = parseGutenbergHtml(raw.html, config);
   const total = parsed.chapters.reduce((n, c) => n + c.paragraphs.length, 0);
   if (total === 0) throw new Error(`no paragraphs found in book ${id} (check chapterFilter in books.ts)`);
   log(`parsed "${parsed.title}" by ${parsed.author}: ${parsed.chapters.length} chapters, ${total} paragraphs`);
 
   // 3. 문장 분리: 문단마다 캐시에 한 줄. 원문 hash가 같으면 다시 나누지 않는다
-  const model = opts.llm?.model ?? "library";
+  const model = config.language === "en" ? (llm?.model ?? "library") : `${config.language}-rules`;
   const cache = new SegmentCache(cachePath(opts.segmentsDir ?? "data/segments", id, model));
   const done = cache.load();
   log(`segmenting with ${model}; cache ${cache.path} has ${done.size} paragraphs`);
@@ -87,7 +102,7 @@ export async function importGutenbergBook(id: string, opts: ImportOptions): Prom
       const hash = textHash(paragraph.text);
       let entry = done.get(key);
       if (!entry || entry.hash !== hash) {
-        const r = await segmentParagraph(paragraph.text, { llm: opts.llm ?? undefined });
+        const r = await segmentParagraph(paragraph.text, { llm: llm ?? undefined, language: config.language });
         const unavailable = r.warnings.find((w) => w.startsWith("LLM unavailable"));
         if (unavailable) {
           // 라이브러리 결과를 캐시에 남기면 다시 실행해도 이 문단은 LLM 확인 없이 지나간다 → 여기서 멈춘다
@@ -109,8 +124,8 @@ export async function importGutenbergBook(id: string, opts: ImportOptions): Prom
     source: SOURCE,
     sourceId: id,
     title: parsed.title || `Gutenberg #${id}`,
-    author: parsed.author || "Unknown",
-    language: "en",
+    author: config.author ?? (parsed.author || "Unknown"),
+    language: config.language,
     chapters: parsed.chapters.map((c, ci) => ({
       title: c.title,
       paragraphs: c.paragraphs.map((p, pi) => ({ label: p.label, sentences: results[ci][pi].sentences })),

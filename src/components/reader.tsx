@@ -51,6 +51,8 @@ function usePref<T extends string>(key: string, allowed: readonly T[], fallback:
 type Props = {
   bookId: number;
   bookTitle: string;
+  /** 책 언어 ('en' | 'ja' | …): 글꼴, 문장 사이 공백, 들여쓰기 */
+  language: string;
   totalSentences: number;
   chapter: ChapterContent;
   prevChapter: number | null;
@@ -58,8 +60,10 @@ type Props = {
   initialSentenceId: number;
 };
 
-export function Reader({ bookId, bookTitle, totalSentences, chapter, prevChapter, nextChapter, initialSentenceId }: Props) {
+export function Reader({ bookId, bookTitle, language, totalSentences, chapter, prevChapter, nextChapter, initialSentenceId }: Props) {
   const router = useRouter();
+  const ja = language === "ja";
+  const serif = ja ? "font-serif-ja" : "font-serif";
   const [mode, setMode] = usePref<Mode>("lectern.mode", ["paragraph", "sentence"], "paragraph");
   const [fontSize, setFontSize] = usePref<FontSize>("lectern.fontSize", FONT_SIZES, "M");
   const [currentId, setCurrentId] = useState(initialSentenceId);
@@ -244,11 +248,11 @@ export function Reader({ bookId, bookTitle, totalSentences, chapter, prevChapter
       </header>
 
       {mode === "paragraph" ? (
-        <article ref={articleRef} className="mx-auto w-full max-w-[65ch] flex-1 px-5 pb-24 pt-8 sm:pl-12">
-          <h1 className="mb-8 font-serif text-2xl">{chapter.title}</h1>
-          <div className={`font-serif leading-[1.7] ${PARAGRAPH_TEXT[fontSize]}`}>
+        <article ref={articleRef} lang={language} className="mx-auto w-full max-w-[65ch] flex-1 px-5 pb-24 pt-8 sm:pl-12">
+          <h1 className={`mb-8 text-2xl ${serif}`}>{chapter.title}</h1>
+          <div className={`${serif} ${ja ? "leading-[1.95]" : "leading-[1.7]"} ${PARAGRAPH_TEXT[fontSize]}`}>
             {chapter.paragraphs.map((p) => (
-              <p key={p.no} className="relative mb-[1.1em]">
+              <p key={p.no} className={`relative mb-[1.1em] ${ja ? "indent-[1em]" : ""}`}>
                 {p.label && (
                   <span className="mr-2 align-[0.15em] font-sans text-[0.65em] tabular-nums text-muted sm:absolute sm:right-full sm:top-[0.45em] sm:mr-4 sm:align-baseline">
                     {p.label}
@@ -256,7 +260,8 @@ export function Reader({ bookId, bookTitle, totalSentences, chapter, prevChapter
                 )}
                 {p.sentences.map((s, i) => (
                   <span key={s.id}>
-                    {i > 0 && " "}
+                    {/* 일본어는 문장 사이에 공백을 넣지 않는다 */}
+                    {i > 0 && !ja && " "}
                     <span
                       data-sid={s.id}
                       onClick={() => setSelectedId((cur) => (cur === s.id ? null : s.id))}
@@ -296,9 +301,9 @@ export function Reader({ bookId, bookTitle, totalSentences, chapter, prevChapter
           onPointerUp={onPointerUp}
           style={{ touchAction: "pan-y" }}
         >
-          <div className="mx-auto flex w-full max-w-[38ch] flex-1 flex-col justify-center px-6 py-10">
+          <div lang={language} className={`mx-auto flex w-full flex-1 flex-col justify-center px-6 py-10 ${ja ? "max-w-[22em]" : "max-w-[38ch]"}`}>
             {current.label && <p className="mb-4 font-sans text-sm tabular-nums text-muted">{current.label}</p>}
-            <p className={`font-serif leading-[1.55] ${SENTENCE_TEXT[fontSize]}`}>{current.text}</p>
+            <p className={`${serif} leading-[1.6] ${SENTENCE_TEXT[fontSize]}`}>{current.text}</p>
           </div>
           <div className="mx-auto mb-[max(1.5rem,env(safe-area-inset-bottom))] w-full max-w-md px-6">
             <div className="h-0.5 overflow-hidden rounded-full bg-line" aria-hidden>

@@ -54,6 +54,7 @@ async function ReadContent({ params, searchParams }: PageProps<"/books/[id]/read
       key={`${id}-${chapterOrder}`}
       bookId={toc.id}
       bookTitle={toc.title}
+      language={toc.language}
       totalSentences={toc.totalSentences}
       chapter={chapter}
       prevChapter={toc.chapters[tocIndex - 1]?.order ?? null}
