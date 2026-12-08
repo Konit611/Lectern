@@ -202,6 +202,17 @@ export function Reader({ bookId, bookTitle, totalSentences, chapter, prevChapter
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-10 border-b border-line bg-background pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
+          <Link
+            href="/"
+            className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted"
+            aria-label="책 목록으로"
+            title="책 목록"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+              <path d="M3 10.5 12 3l9 7.5" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M5.5 9v11h13V9" strokeLinejoin="round" />
+            </svg>
+          </Link>
           <Link href={`/books/${bookId}`} className="min-w-0 flex-1" aria-label="목차로">
             <p className="truncate text-xs text-muted">{bookTitle}</p>
             <p className="truncate font-serif text-sm">
@@ -271,7 +282,9 @@ export function Reader({ bookId, bookTitle, totalSentences, chapter, prevChapter
                 다음 장 →
               </Link>
             ) : (
-              <span className="text-muted">끝</span>
+              <Link href="/" className="text-accent">
+                다 읽었어요 · 책 목록으로
+              </Link>
             )}
           </nav>
         </article>
@@ -294,6 +307,14 @@ export function Reader({ bookId, bookTitle, totalSentences, chapter, prevChapter
             <p className="mt-2 text-center font-sans text-xs tabular-nums text-muted">
               {index + 1} / {all.length}
             </p>
+            {nextChapter == null && index === all.length - 1 && (
+              <p className="mt-4 text-center font-sans text-sm">
+                {/* 탭 영역 안이라 클릭이 "다음"으로 번지지 않게 막는다 */}
+                <Link href="/" className="text-accent" onClick={(e) => e.stopPropagation()}>
+                  다 읽었어요 · 책 목록으로
+                </Link>
+              </p>
+            )}
           </div>
         </div>
       )}
