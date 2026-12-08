@@ -32,6 +32,8 @@ pnpm dev                       # http://localhost:3000 → 브라우저가 아�
 | `pnpm db:migrate` | `DATABASE_URL`의 DB에 마이그레이션 적용 |
 | `pnpm db:seed` | 샘플 책 넣기 (다시 실행하면 샘플만 새로) |
 | `pnpm db:studio` | Drizzle Studio로 DB 보기 |
+| `pnpm import:book <번호>` | 구텐베르크 책 가져오기 (받기 → 파싱 → 문장 분리 → 저장). `--replace`, `--no-llm`, `--yes`. 로그는 `logs/` |
+| `pnpm eval:sentences <번호>` | 문장 분리 검사 체크리스트 (`data/eval/`) |
 
 ## 배포 (Vercel + Supabase 클라우드)
 
@@ -59,9 +61,9 @@ DATABASE_URL="$(grep ^PROD_DATABASE_URL= .env.local | cut -d= -f2-)" pnpm db:mig
 ```
 src/app/          화면
 src/proxy.ts      v0.1 Basic Auth (Next 16에서 middleware → proxy)
-src/lib/          basic-auth, (S2) gutenberg/, (S3) segment/
+src/lib/          basic-auth, gutenberg/(파서), segment/(문장 분리), import/(가져오기)
 src/db/           Drizzle 스키마와 연결
-scripts/          seed, (S4) import, (S3) eval-sentences
+scripts/          seed, import, eval-sentences
 drizzle/          마이그레이션 SQL (원본)
 supabase/         로컬 스택 설정
 data/raw/         받은 구텐베르크 원본 HTML (다시 받지 않기 위해 보관)

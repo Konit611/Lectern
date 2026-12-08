@@ -13,7 +13,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
-    "eval:sentences": "tsx scripts/eval-sentences.ts"
+    "eval:sentences": "tsx scripts/eval-sentences.ts",
+    "import:book": "tsx scripts/import.ts"
   },
   "dependencies": {
     "cheerio": "^1.2.0",
