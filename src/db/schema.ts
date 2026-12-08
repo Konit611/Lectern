@@ -1,0 +1,80 @@
+// 데이터 모델 (MVP Scope 문서 기준).
+// 모든 테이블에 RLS를 켜고 정책은 두지 않는다: Supabase REST API(anon 키)로는 못 읽고,
+// 앱은 postgres 역할(소유자, RLS 무시)로 직접 연결한다.
+// 문장마다 고정 id가 있어야 v0.2 하이라이트·v0.3 설명을 붙일 수 있다 → 한 번 나눈 문장은 다시 나누지 않는다.
+import {
+  bigint,
+  bigserial,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+export const books = pgTable(
+  "books",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    source: text("source").notNull().default("gutenberg"),
+    sourceId: text("source_id").notNull(),
+    title: text("title").notNull(),
+    author: text("author").notNull(),
+    language: text("language").notNull().default("en"),
+    importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("books_source_source_id_uq").on(t.source, t.sourceId)],
+).enableRLS();
+
+export const chapters = pgTable(
+  "chapters",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    bookId: bigint("book_id", { mode: "number" })
+      .notNull()
+      .references(() => books.id, { onDelete: "cascade" }),
+    order: integer("order").notNull(),
+    title: text("title").notNull(),
+  },
+  (t) => [uniqueIndex("chapters_book_order_uq").on(t.bookId, t.order)],
+).enableRLS();
+
+export const sentences = pgTable(
+  "sentences",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    bookId: bigint("book_id", { mode: "number" })
+      .notNull()
+      .references(() => books.id, { onDelete: "cascade" }),
+    chapterId: bigint("chapter_id", { mode: "number" })
+      .notNull()
+      .references(() => chapters.id, { onDelete: "cascade" }),
+    /** 책 전체에서의 문장 순서 */
+    order: integer("order").notNull(),
+    /** 책 전체에서의 문단 순서 */
+    paragraphNo: integer("paragraph_no").notNull(),
+    /** 원문의 절 번호 (예: Meditations의 "2"). 문장 text에서는 뺀다 */
+    paragraphLabel: text("paragraph_label"),
+    text: text("text").notNull(),
+  },
+  (t) => [
+    uniqueIndex("sentences_book_order_uq").on(t.bookId, t.order),
+    index("sentences_chapter_idx").on(t.chapterId),
+  ],
+).enableRLS();
+
+export const progress = pgTable("progress", {
+  bookId: bigint("book_id", { mode: "number" })
+    .primaryKey()
+    .references(() => books.id, { onDelete: "cascade" }),
+  lastSentenceId: bigint("last_sentence_id", { mode: "number" }).references(() => sentences.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS();
+
+export type Book = typeof books.$inferSelect;
+export type Chapter = typeof chapters.$inferSelect;
+export type Sentence = typeof sentences.$inferSelect;
+export type Progress = typeof progress.$inferSelect;
