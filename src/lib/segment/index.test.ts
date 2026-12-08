@@ -81,13 +81,23 @@ describe("segmentParagraph with LLM", () => {
   });
 
   it("removes an existing boundary when the LLM says nosplit", async () => {
-    // wink는 u를 한 문장으로 둔다 (M. 뒤 missed 후보 → nosplit → 그대로). v는 소문자 앞에서 자른다 → 지운다
-    const u = "He was the son of M. Antoninus the emperor of all the Romans.";
+    // wink는 소문자 앞에서 자른다 → lowercase-next 후보 → nosplit이면 경계를 지운다
     const v = "He came from the city of many houses. and then he went back again to the hills.";
+    expect((await segmentParagraph(v)).sentences).toHaveLength(2);
     const r = await segmentParagraph(v, { llm: fakeLlm(() => ({ kind: "nosplit" })) });
     expect(r.sentences).toEqual([v]);
     expect(r.changes).toContainEqual(expect.objectContaining({ action: "removed", source: "llm" }));
-    expect((await segmentParagraph(u, { llm: fakeLlm(() => ({ kind: "nosplit" })) })).sentences).toEqual([u]);
+  });
+
+  it("can add and remove boundaries in the same paragraph", async () => {
+    const w = "He spoke to L. Verus the brother of the emperor. and then he went back again to the hills.";
+    const r = await segmentParagraph(w, {
+      llm: fakeLlm((after) => (after.startsWith("Verus") ? { kind: "split" } : { kind: "nosplit" })),
+    });
+    expect(r.sentences).toEqual([
+      "He spoke to L.",
+      "Verus the brother of the emperor. and then he went back again to the hills.",
+    ]);
   });
 
   it("keeps the primary result and records it when the prompts disagree or fail", async () => {
@@ -95,6 +105,8 @@ describe("segmentParagraph with LLM", () => {
       const r = await segmentParagraph(t, { llm: fakeLlm(() => verdict) });
       expect(r.sentences).toEqual([t]);
       expect(r.changes).toContainEqual(expect.objectContaining({ action: "kept", source: "llm" }));
+      // 오류는 경고로도 남긴다 (모델 이름 오타 등을 눈치챌 수 있게)
+      expect(r.warnings).toHaveLength(verdict.kind === "error" ? 1 : 0);
     }
   });
 
@@ -121,7 +133,7 @@ describe("segmentParagraph with LLM", () => {
   });
 });
 
-describe("segmentParagraph keeps the original text (Meditations, 100 random paragraphs)", () => {
+describe("segmentParagraph on real paragraphs (Meditations, 100 sampled, with and without a random LLM)", () => {
   const html = readFileSync("data/raw/15877.html", "utf8");
   const paragraphs = parseGutenbergHtml(html, { chapterFilter: (t) => /^[IVXLC]+\.$/.test(t) }).chapters.flatMap(
     (c) => c.paragraphs.map((p) => p.text),

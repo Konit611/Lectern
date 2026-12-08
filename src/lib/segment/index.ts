@@ -66,6 +66,7 @@ export async function segmentParagraph(
         changes.push({ ...base, action: "kept", reason: "llm-disagree" });
       } else if (verdict.kind === "error") {
         changes.push({ ...base, action: "kept", reason: "llm-error" });
+        warnings.push(`LLM error at offset ${c.offset}: ${verdict.message}`);
       }
     }
   }

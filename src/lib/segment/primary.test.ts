@@ -19,4 +19,19 @@ describe("primaryCuts", () => {
   it("returns no cuts for one sentence", () => {
     expect(primaryCuts("Only one sentence here.")).toEqual([]);
   });
+
+  it("maps repeated sentences to their own positions", () => {
+    const t = "Look at it. He said: look at it. Look at it.";
+    const cuts = primaryCuts(t)!;
+    expect(split(t, cuts)).toEqual(["Look at it.", "He said: look at it.", "Look at it."]);
+    expect(cuts[cuts.length - 1]).toBe(t.lastIndexOf("Look at it."));
+  });
+
+  it("keeps offsets right with tabs, double spaces, curly quotes and accents", () => {
+    const t = "He said, \u201cGo.\u201d\tThen  he went to Ath\u0113nai. Done.";
+    const cuts = primaryCuts(t);
+    expect(cuts).not.toBeNull();
+    for (const c of cuts!) expect(t[c]).toMatch(/\S/);
+    expect(split(t, cuts!).join(" ").replace(/\s+/g, " ")).toBe(t.replace(/\s+/g, " "));
+  });
 });

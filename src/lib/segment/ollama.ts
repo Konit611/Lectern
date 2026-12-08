@@ -18,6 +18,9 @@ export const PROMPT_B =
 
 export const CONTEXT_CHARS = 200;
 
+/** 요청 하나의 최대 대기 시간. 첫 요청은 모델을 메모리에 올리느라 1분 가까이 걸릴 수 있다 */
+export const REQUEST_TIMEOUT_MS = 180_000;
+
 export type OllamaOptions = {
   model?: string;
   baseUrl?: string;
@@ -57,12 +60,19 @@ export function createOllamaChecker(opts: OllamaOptions = {}): LlmChecker {
       res = await fetchImpl(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body
+        body,
+        // Ollama가 멈춰 있으면 끝없이 기다리지 않는다 (모델을 처음 올리는 시간 포함)
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (err) {
       throw new LlmUnavailableError(String(err));
     }
-    
+
+    // 모델이 없음(잘못 쓴 이름, 아직 안 받은 모델): 후보마다 실패하지 말고 LLM 단계를 통째로 건너뛴다
+    if (res.status === 404) {
+      throw new LlmUnavailableError(`model not found: ${model}`);
+    }
+
     if (!res.ok) {
       return null;
     }

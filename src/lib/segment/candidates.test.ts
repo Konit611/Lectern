@@ -45,6 +45,12 @@ describe("findCandidates", () => {
     expect(findCandidates(t, [at(t, "look"), at(t, "Or")]).candidates).toEqual([]);
   });
 
+  it("still flags a cut next to a short sentence when it follows an abbreviation", () => {
+    const t = "He was born in A.D. Then he died.";
+    const { candidates } = findCandidates(t, [at(t, "Then")]);
+    expect(candidates).toEqual([{ offset: at(t, "Then"), kind: "cut", reason: "abbrev" }]);
+  });
+
   it("flags a missed boundary after an abbreviation followed by a capital", () => {
     const t = "Herod died in 4 B.C. His son Archelaus ruled Judaea.";
     const { candidates } = findCandidates(t, []);

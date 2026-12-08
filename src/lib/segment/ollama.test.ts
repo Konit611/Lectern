@@ -60,8 +60,25 @@ describe("createOllamaChecker", () => {
   });
 
   it("returns error for a non-200 response", async () => {
-    const f = (async () => new Response("model not found", { status: 404 })) as typeof fetch;
+    const f = (async () => new Response("server error", { status: 500 })) as typeof fetch;
     expect((await createOllamaChecker({ fetchImpl: f }).judge(text, offset)).kind).toBe("error");
+  });
+
+  it("throws LlmUnavailableError when the model does not exist (404)", async () => {
+    const f = (async () => new Response('{"error":"model not found"}', { status: 404 })) as typeof fetch;
+    await expect(createOllamaChecker({ model: "nope", fetchImpl: f }).judge(text, offset)).rejects.toBeInstanceOf(
+      LlmUnavailableError,
+    );
+  });
+
+  it("passes an abort signal so a hung Ollama times out", async () => {
+    let signal: AbortSignal | null | undefined;
+    const f = (async (_u: string | URL | Request, init?: RequestInit) => {
+      signal = init?.signal;
+      return new Response(JSON.stringify({ response: '{"split":true}' }), { status: 200 });
+    }) as typeof fetch;
+    await createOllamaChecker({ fetchImpl: f }).judge(text, offset);
+    expect(signal).toBeInstanceOf(AbortSignal);
   });
 
   it("throws LlmUnavailableError when Ollama cannot be reached", async () => {

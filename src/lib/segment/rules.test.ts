@@ -25,4 +25,19 @@ describe("removeCrossRefCuts", () => {
     const cuts = [at(t, "21"), at(t, "Then"), at(t, "Next")];
     expect(removeCrossRefCuts(t, cuts)).toEqual({ cuts, changes: [] });
   });
+
+  it("does not treat English words made of i, v, x, l, c as roman numerals", () => {
+    for (const word of ["civil", "civic", "ill", "vivi"]) {
+      const t = `We are ${word}. 3 men came to the house. Then went.`;
+      const cuts = [at(t, "3 men"), at(t, "Then")];
+      expect(removeCrossRefCuts(t, cuts).cuts, word).toEqual(cuts);
+    }
+  });
+
+  it("accepts the roman numerals used in references", () => {
+    for (const n of ["i", "iv", "vi", "ix", "xii", "xxxix", "xl", "lxxv"]) {
+      const t = `see ${n}. 12 and more.`;
+      expect(removeCrossRefCuts(t, [at(t, "12")]).cuts, n).toEqual([]);
+    }
+  });
 });
