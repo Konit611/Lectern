@@ -53,6 +53,8 @@ type Props = {
   bookTitle: string;
   /** 책 언어 ('en' | 'ja' | …): 글꼴, 문장 사이 공백, 들여쓰기 */
   language: string;
+  /** 'verse'면 행(문장)마다 줄을 바꾸고 연(문단) 사이를 띄운다 */
+  form: string;
   totalSentences: number;
   chapter: ChapterContent;
   prevChapter: number | null;
@@ -60,10 +62,11 @@ type Props = {
   initialSentenceId: number;
 };
 
-export function Reader({ bookId, bookTitle, language, totalSentences, chapter, prevChapter, nextChapter, initialSentenceId }: Props) {
+export function Reader({ bookId, bookTitle, language, form, totalSentences, chapter, prevChapter, nextChapter, initialSentenceId }: Props) {
   const router = useRouter();
   const ja = language === "ja";
-  const serif = ja ? "font-serif-ja" : "font-serif";
+  const verse = form === "verse";
+  const serif = ja ? "font-serif-ja" : language === "ko" ? "font-serif-ko" : "font-serif";
   const [mode, setMode] = usePref<Mode>("lectern.mode", ["paragraph", "sentence"], "paragraph");
   const [fontSize, setFontSize] = usePref<FontSize>("lectern.fontSize", FONT_SIZES, "M");
   const [currentId, setCurrentId] = useState(initialSentenceId);
@@ -252,16 +255,17 @@ export function Reader({ bookId, bookTitle, language, totalSentences, chapter, p
           <h1 className={`mb-8 text-2xl ${serif}`}>{chapter.title}</h1>
           <div className={`${serif} ${ja ? "leading-[1.95]" : "leading-[1.7]"} ${PARAGRAPH_TEXT[fontSize]}`}>
             {chapter.paragraphs.map((p) => (
-              <p key={p.no} className={`relative mb-[1.1em] ${ja ? "indent-[1em]" : ""}`}>
+              <p key={p.no} className={`relative ${verse ? "mb-[1.6em]" : "mb-[1.1em]"} ${ja && !verse ? "indent-[1em]" : ""}`}>
                 {p.label && (
                   <span className="mr-2 align-[0.15em] font-sans text-[0.65em] tabular-nums text-muted sm:absolute sm:right-full sm:top-[0.45em] sm:mr-4 sm:align-baseline">
                     {p.label}
                   </span>
                 )}
                 {p.sentences.map((s, i) => (
-                  <span key={s.id}>
+                  // 시: 행마다 한 줄, 길어서 넘어가는 줄은 들여 쓴다
+                  <span key={s.id} className={verse ? "block pl-[1.5em] -indent-[1.5em]" : undefined}>
                     {/* 일본어는 문장 사이에 공백을 넣지 않는다 */}
-                    {i > 0 && !ja && " "}
+                    {i > 0 && !ja && !verse && " "}
                     <span
                       data-sid={s.id}
                       onClick={() => setSelectedId((cur) => (cur === s.id ? null : s.id))}

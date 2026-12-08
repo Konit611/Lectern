@@ -45,6 +45,8 @@ export type BookToc = {
   title: string;
   author: string;
   language: string;
+  /** 'prose' | 'verse' */
+  form: string;
   totalSentences: number;
   chapters: TocChapter[];
 };
@@ -74,6 +76,7 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
     title: book.title,
     author: book.author,
     language: book.language,
+    form: book.form,
     totalSentences: tocChapters.reduce((n, c) => n + c.sentences, 0),
     chapters: tocChapters,
   };

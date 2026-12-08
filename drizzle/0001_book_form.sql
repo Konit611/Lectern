@@ -1,0 +1,1 @@
+ALTER TABLE "books" ADD COLUMN "form" text DEFAULT 'prose' NOT NULL;

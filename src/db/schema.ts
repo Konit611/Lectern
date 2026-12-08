@@ -22,6 +22,8 @@ export const books = pgTable(
     title: text("title").notNull(),
     author: text("author").notNull(),
     language: text("language").notNull().default("en"),
+    /** 'prose' | 'verse'. 시는 행이 곧 문장이고 읽기 화면에서 줄을 바꾼다 (S7) */
+    form: text("form").notNull().default("prose"),
     importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("books_source_source_id_uq").on(t.source, t.sourceId)],

@@ -55,6 +55,7 @@ async function ReadContent({ params, searchParams }: PageProps<"/books/[id]/read
       bookId={toc.id}
       bookTitle={toc.title}
       language={toc.language}
+      form={toc.form}
       totalSentences={toc.totalSentences}
       chapter={chapter}
       prevChapter={toc.chapters[tocIndex - 1]?.order ?? null}

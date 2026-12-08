@@ -43,7 +43,7 @@ async function Toc({ params }: { params: PageProps<"/books/[id]">["params"] }) {
                 {c.title}
                 {pos?.chapterOrder === c.order && <span className="ml-2 text-xs text-accent">읽는 중</span>}
               </span>
-              <span className="text-xs tabular-nums text-muted">{c.sentences}문장</span>
+              <span className="text-xs tabular-nums text-muted">{c.sentences}{toc.form === "verse" ? "행" : "문장"}</span>
             </Link>
           </li>
         ))}
