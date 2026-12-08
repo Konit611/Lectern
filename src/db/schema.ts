@@ -24,6 +24,8 @@ export const books = pgTable(
     language: text("language").notNull().default("en"),
     /** 'prose' | 'verse'. 시는 행이 곧 문장이고 읽기 화면에서 줄을 바꾼다 (S7) */
     form: text("form").notNull().default("prose"),
+    /** 서재 필터용 장르 (예: 철학, 소설, 시). 없으면 null (S8) */
+    genre: text("genre"),
     importedAt: timestamp("imported_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("books_source_source_id_uq").on(t.source, t.sourceId)],

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { IconBack, IconCheck, IconNext } from "@/components/icons";
 import { saveProgress } from "@/lib/reader/actions";
 import type { ChapterContent } from "@/lib/reader/queries";
 
@@ -205,59 +206,60 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
 
   const cycleFont = () => setFontSize(FONT_SIZES[(FONT_SIZES.indexOf(fontSize) + 1) % FONT_SIZES.length]);
 
+  const nextSentence = all[index + 1];
+  const chapterPercent = Math.round(((index + 1) / all.length) * 100);
+  const atBookEnd = nextChapter == null && index === all.length - 1;
+  const stop = (fn: () => void) => (e: React.MouseEvent) => {
+    e.stopPropagation(); // 한 문장 모드의 탭 영역으로 번지지 않게
+    fn();
+  };
+
+  const roundBtn = "grid h-11 w-11 shrink-0 place-items-center rounded-full";
+  const yellowBtn = `${roundBtn} bg-accent text-accent-ink shadow-[0_6px_14px_rgba(255,199,44,0.45)]`;
+
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 border-b border-line bg-background pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
-          <Link
-            href="/"
-            className="-ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted"
-            aria-label="책 목록으로"
-            title="책 목록"
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-              <path d="M3 10.5 12 3l9 7.5" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M5.5 9v11h13V9" strokeLinejoin="round" />
-            </svg>
+      <header className="sticky top-0 z-10 bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-3xl items-center gap-2.5 px-4">
+          <Link href="/" aria-label="서재로" title="서재" className={`${roundBtn} h-10 w-10 bg-field`}>
+            <IconBack className="h-4 w-4" />
           </Link>
           <Link href={`/books/${bookId}`} className="min-w-0 flex-1" aria-label="목차로">
-            <p className="truncate text-xs text-muted">{bookTitle}</p>
-            <p className="truncate font-serif text-sm">
-              {chapter.title} <span className="ml-1 text-xs tabular-nums text-muted">{percent}%</span>
+            <p className={`truncate text-[13px] font-bold ${ja ? "font-serif-ja" : ""}`}>{bookTitle}</p>
+            <p className="truncate text-[11px] text-muted">
+              {chapter.title} · {mode === "sentence" ? `${index + 1} / ${all.length}` : `${percent}%`}
             </p>
           </Link>
           <button
             type="button"
             onClick={cycleFont}
-            className="h-9 w-9 shrink-0 rounded-full border border-line font-serif text-sm"
+            className={`${roundBtn} h-10 w-10 bg-field font-serif text-sm font-bold`}
             aria-label={`글자 크기 ${fontSize}`}
           >
-            가<span className="text-[10px] text-muted">{fontSize}</span>
+            Aa
           </button>
-          <div className="flex shrink-0 rounded-full border border-line p-0.5 text-xs" role="group" aria-label="읽기 모드">
-            {(["paragraph", "sentence"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => switchMode(m)}
-                aria-pressed={mode === m}
-                className={`rounded-full px-3 py-1.5 ${mode === m ? "bg-foreground text-background" : "text-muted"}`}
-              >
-                {m === "paragraph" ? "문단" : "문장"}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => switchMode(mode === "paragraph" ? "sentence" : "paragraph")}
+            className="h-10 shrink-0 rounded-full bg-foreground px-4 text-xs font-bold text-background"
+            aria-label={`읽기 모드: ${mode === "paragraph" ? "문단" : "한 문장씩"} (눌러서 바꾸기)`}
+          >
+            {mode === "paragraph" ? "문단" : "문장"}
+          </button>
         </div>
       </header>
 
       {mode === "paragraph" ? (
-        <article ref={articleRef} lang={language} className="mx-auto w-full max-w-[65ch] flex-1 px-5 pb-24 pt-8 sm:pl-12">
-          <h1 className={`mb-8 text-2xl ${serif}`}>{chapter.title}</h1>
+        <article ref={articleRef} lang={language} className="mx-auto w-full max-w-[65ch] flex-1 px-6 pb-36 pt-6 sm:pl-12">
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{bookTitle}</p>
+          <h1 className={`mb-6 mt-1 text-3xl font-extrabold tracking-tight ${verse ? "font-serif-ko" : ja ? "font-serif-ja" : ""}`}>
+            {chapter.title}
+          </h1>
           <div className={`${serif} ${ja ? "leading-[1.95]" : "leading-[1.7]"} ${PARAGRAPH_TEXT[fontSize]}`}>
             {chapter.paragraphs.map((p) => (
               <p key={p.no} className={`relative ${verse ? "mb-[1.6em]" : "mb-[1.1em]"} ${ja && !verse ? "indent-[1em]" : ""}`}>
                 {p.label && (
-                  <span className="mr-2 align-[0.15em] font-sans text-[0.65em] tabular-nums text-muted sm:absolute sm:right-full sm:top-[0.45em] sm:mr-4 sm:align-baseline">
+                  <span className="mr-2 align-[0.15em] font-sans text-[0.6em] font-bold tabular-nums text-faint sm:absolute sm:right-full sm:top-[0.5em] sm:mr-4 sm:align-baseline">
                     {p.label}
                   </span>
                 )}
@@ -269,7 +271,9 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
                     <span
                       data-sid={s.id}
                       onClick={() => setSelectedId((cur) => (cur === s.id ? null : s.id))}
-                      className={`cursor-pointer rounded-sm transition-colors ${selectedId === s.id ? "bg-highlight" : ""}`}
+                      className={`cursor-pointer rounded-[3px] transition-colors ${
+                        selectedId === s.id ? "bg-accent-soft shadow-[0_0_0_2px_var(--accent-soft)]" : ""
+                      }`}
                     >
                       {s.text}
                     </span>
@@ -278,55 +282,70 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
               </p>
             ))}
           </div>
-          <nav className="mt-16 flex justify-between gap-4 border-t border-line pt-6 font-sans text-sm">
-            {prevChapter != null ? (
-              <Link href={`${base}?ch=${prevChapter}`} className="text-muted">
-                ← 이전 장
-              </Link>
-            ) : (
-              <span />
-            )}
-            {nextChapter != null ? (
-              <Link href={`${base}?ch=${nextChapter}`} className="text-accent">
-                다음 장 →
-              </Link>
-            ) : (
-              <Link href="/" className="text-accent">
-                다 읽었어요 · 책 목록으로
-              </Link>
-            )}
-          </nav>
         </article>
       ) : (
         <div
-          className="flex flex-1 cursor-pointer select-none flex-col"
+          className="flex flex-1 cursor-pointer select-none flex-col pb-28"
           onClick={onTap}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           style={{ touchAction: "pan-y" }}
         >
-          <div lang={language} className={`mx-auto flex w-full flex-1 flex-col justify-center px-6 py-10 ${ja ? "max-w-[22em]" : "max-w-[38ch]"}`}>
-            {current.label && <p className="mb-4 font-sans text-sm tabular-nums text-muted">{current.label}</p>}
-            <p className={`${serif} leading-[1.6] ${SENTENCE_TEXT[fontSize]}`}>{current.text}</p>
-          </div>
-          <div className="mx-auto mb-[max(1.5rem,env(safe-area-inset-bottom))] w-full max-w-md px-6">
-            <div className="h-0.5 overflow-hidden rounded-full bg-line" aria-hidden>
-              <div className="h-full bg-accent transition-[width]" style={{ width: `${((index + 1) / all.length) * 100}%` }} />
-            </div>
-            <p className="mt-2 text-center font-sans text-xs tabular-nums text-muted">
-              {index + 1} / {all.length}
+          <div lang={language} className={`mx-auto flex w-full flex-1 flex-col justify-center px-7 py-10 ${ja ? "max-w-[22em]" : "max-w-[38ch]"}`}>
+            <p className="mb-4 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
+              {chapter.title}
+              {current.label && ` · ${current.label}`}
             </p>
-            {nextChapter == null && index === all.length - 1 && (
-              <p className="mt-4 text-center font-sans text-sm">
-                {/* 탭 영역 안이라 클릭이 "다음"으로 번지지 않게 막는다 */}
-                <Link href="/" className="text-accent" onClick={(e) => e.stopPropagation()}>
-                  다 읽었어요 · 책 목록으로
-                </Link>
+            <p className={`${serif} leading-[1.5] ${SENTENCE_TEXT[fontSize]}`}>{current.text}</p>
+            {nextSentence && (
+              <p className={`${serif} mt-6 line-clamp-2 text-base leading-relaxed text-faint`} aria-hidden>
+                {nextSentence.text}
               </p>
             )}
           </div>
         </div>
       )}
+
+      {/* 아래 막대: 진행 + 이동 */}
+      <footer className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-background/95 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5 backdrop-blur">
+        <div className="mx-auto flex max-w-3xl items-center gap-3.5 px-5">
+          {mode === "sentence" && (
+            <button type="button" onClick={stop(prev)} aria-label="이전 문장" className={`${roundBtn} bg-field`}>
+              <IconBack className="h-4 w-4" />
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="h-1 overflow-hidden rounded-full bg-line" aria-hidden>
+              <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${chapterPercent}%` }} />
+            </div>
+            <p className="mt-1.5 flex justify-between text-[11px] font-semibold tabular-nums text-muted">
+              <span className="truncate">
+                {chapter.title} · {mode === "sentence" ? `${index + 1} / ${all.length}` : `이 장 ${chapterPercent}%`}
+              </span>
+              <span>{percent}%</span>
+            </p>
+          </div>
+          {mode === "sentence" ? (
+            atBookEnd ? (
+              <Link href="/" aria-label="다 읽었어요, 서재로" className={yellowBtn}>
+                <IconCheck className="h-4 w-4" />
+              </Link>
+            ) : (
+              <button type="button" onClick={stop(next)} aria-label="다음 문장" className={yellowBtn}>
+                <IconNext className="h-4 w-4" />
+              </button>
+            )
+          ) : nextChapter != null ? (
+            <Link href={`${base}?ch=${nextChapter}`} aria-label="다음 장" className={yellowBtn}>
+              <IconNext className="h-4 w-4" />
+            </Link>
+          ) : (
+            <Link href="/" aria-label="다 읽었어요, 서재로" className={yellowBtn}>
+              <IconCheck className="h-4 w-4" />
+            </Link>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

@@ -8,38 +8,77 @@ export type BookListItem = {
   id: number;
   title: string;
   author: string;
+  language: string;
+  form: string;
+  genre: string | null;
   totalSentences: number;
+  chapterCount: number;
+  /** 본문 글자 수 (읽는 시간 계산용) */
+  chars: number;
   /** 0~100. 읽던 문장까지의 비율 */
   percent: number;
-  /** 읽던 곳이 있으면 그 장 번호 */
-  resumeChapter: number | null;
+  /** 읽던 곳이 있으면 그 장 */
+  resume: { order: number; title: string } | null;
+  /** 마지막으로 읽은 때 (없으면 null) */
+  readAt: Date | null;
 };
 
 export async function listBooks(): Promise<BookListItem[]> {
   const db = getDb();
-  const rows = await db
-    .select({
-      id: books.id,
-      title: books.title,
-      author: books.author,
-      totalSentences: sql<number>`(select count(*)::int from ${sentences} where ${sentences.bookId} = ${books.id})`,
-      readOrder: sql<number | null>`(select s."order" from ${sentences} s where s.id = ${progress.lastSentenceId})`,
-      resumeChapter: sql<number | null>`(select c."order" from ${sentences} s join ${chapters} c on c.id = s.chapter_id where s.id = ${progress.lastSentenceId})`,
-    })
-    .from(books)
-    .leftJoin(progress, eq(progress.bookId, books.id))
-    .orderBy(asc(books.title));
-  return rows.map((r) => ({
-    id: r.id,
-    title: r.title,
-    author: r.author,
-    totalSentences: r.totalSentences,
-    percent: r.readOrder == null || r.totalSentences === 0 ? 0 : Math.round(((r.readOrder + 1) / r.totalSentences) * 100),
-    resumeChapter: r.resumeChapter,
-  }));
+  const [rows, stats, resumes] = await Promise.all([
+    db
+      .select({
+        id: books.id,
+        title: books.title,
+        author: books.author,
+        language: books.language,
+        form: books.form,
+        genre: books.genre,
+        lastSentenceId: progress.lastSentenceId,
+        readAt: progress.updatedAt,
+      })
+      .from(books)
+      .leftJoin(progress, eq(progress.bookId, books.id))
+      .orderBy(asc(books.title)),
+    db
+      .select({
+        bookId: sentences.bookId,
+        total: count(sentences.id),
+        chars: sql<number>`coalesce(sum(length(${sentences.text})), 0)::int`,
+        chapters: sql<number>`count(distinct ${sentences.chapterId})::int`,
+      })
+      .from(sentences)
+      .groupBy(sentences.bookId),
+    db
+      .select({ sentenceId: sentences.id, order: sentences.order, chapterOrder: chapters.order, chapterTitle: chapters.title })
+      .from(progress)
+      .innerJoin(sentences, eq(sentences.id, progress.lastSentenceId))
+      .innerJoin(chapters, eq(chapters.id, sentences.chapterId)),
+  ]);
+  const statBy = new Map(stats.map((s) => [s.bookId, s]));
+  const resumeBy = new Map(resumes.map((r) => [r.sentenceId, r]));
+  return rows.map((r) => {
+    const st = statBy.get(r.id);
+    const total = st?.total ?? 0;
+    const res = r.lastSentenceId != null ? resumeBy.get(r.lastSentenceId) : undefined;
+    return {
+      id: r.id,
+      title: r.title,
+      author: r.author,
+      language: r.language,
+      form: r.form,
+      genre: r.genre,
+      totalSentences: total,
+      chapterCount: st?.chapters ?? 0,
+      chars: st?.chars ?? 0,
+      percent: res && total > 0 ? Math.min(100, Math.round(((res.order + 1) / total) * 100)) : 0,
+      resume: res ? { order: res.chapterOrder, title: res.chapterTitle } : null,
+      readAt: res ? r.readAt : null,
+    };
+  });
 }
 
-export type TocChapter = { order: number; title: string; sentences: number; firstOrder: number };
+export type TocChapter = { order: number; title: string; sentences: number; firstOrder: number; chars: number };
 export type BookToc = {
   id: number;
   title: string;
@@ -47,7 +86,9 @@ export type BookToc = {
   language: string;
   /** 'prose' | 'verse' */
   form: string;
+  genre: string | null;
   totalSentences: number;
+  chars: number;
   chapters: TocChapter[];
 };
 
@@ -64,20 +105,29 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
       title: chapters.title,
       sentences: count(sentences.id),
       firstOrder: min(sentences.order),
+      chars: sql<number>`coalesce(sum(length(${sentences.text})), 0)::int`,
     })
     .from(chapters)
     .leftJoin(sentences, eq(sentences.chapterId, chapters.id))
     .where(eq(chapters.bookId, bookId))
     .groupBy(chapters.id)
     .orderBy(asc(chapters.order));
-  const tocChapters = chs.map((c) => ({ order: c.order, title: c.title, sentences: c.sentences, firstOrder: c.firstOrder ?? 0 }));
+  const tocChapters = chs.map((c) => ({
+    order: c.order,
+    title: c.title,
+    sentences: c.sentences,
+    firstOrder: c.firstOrder ?? 0,
+    chars: c.chars,
+  }));
   return {
     id: book.id,
     title: book.title,
     author: book.author,
     language: book.language,
     form: book.form,
+    genre: book.genre,
     totalSentences: tocChapters.reduce((n, c) => n + c.sentences, 0),
+    chars: tocChapters.reduce((n, c) => n + c.chars, 0),
     chapters: tocChapters,
   };
 }

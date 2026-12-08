@@ -73,6 +73,7 @@ export async function importWikisourceCollection(
       author: config.author,
       language: config.language,
       form: config.form,
+      genre: config.genre ?? null,
       chapters,
     },
     { replace: opts.replace },

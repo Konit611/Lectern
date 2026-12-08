@@ -7,6 +7,7 @@ export type CollectionConfig = {
   author: string;
   language: Language;
   form: "prose" | "verse";
+  genre?: string;
   authorDied: number;
   /** 목차의 하위 페이지 중 가져오지 않을 것 (다른 지은이의 서문·발문 등) */
   exclude: string[];
@@ -19,6 +20,7 @@ export const COLLECTIONS: Record<string, CollectionConfig> = {
     author: "윤동주",
     language: "ko",
     form: "verse",
+    genre: "시",
     authorDied: 1945,
     exclude: ["서", "발문"],
   },

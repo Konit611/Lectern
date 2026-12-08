@@ -123,10 +123,11 @@ export async function importGutenbergBook(id: string, opts: ImportOptions): Prom
   const book: BookToSave = {
     source: SOURCE,
     sourceId: id,
-    title: parsed.title || `Gutenberg #${id}`,
+    title: config.title ?? (parsed.title || `Gutenberg #${id}`),
     author: config.author ?? (parsed.author || "Unknown"),
     language: config.language,
     form: config.form,
+    genre: config.genre ?? null,
     chapters: parsed.chapters.map((c, ci) => ({
       title: c.title,
       paragraphs: c.paragraphs.map((p, pi) => ({ label: p.label, sentences: results[ci][pi].sentences })),

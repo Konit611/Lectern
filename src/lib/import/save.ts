@@ -14,6 +14,7 @@ export type BookToSave = {
   language: string;
   /** 'prose' | 'verse' (기본 prose) */
   form?: string;
+  genre?: string | null;
   chapters: { title: string; paragraphs: { label: string | null; sentences: string[] }[] }[];
 };
 
@@ -61,6 +62,7 @@ export async function saveBook(db: Db, book: BookToSave, opts: { replace?: boole
         author: book.author,
         language: book.language,
         form: book.form ?? "prose",
+        genre: book.genre ?? null,
       })
       .returning({ id: schema.books.id });
     

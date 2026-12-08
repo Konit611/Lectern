@@ -6,6 +6,10 @@ export type Language = "en" | "ja" | "ko";
 export type BookConfig = Omit<ParseOptions, "language"> & {
   language: Language;
   form: "prose" | "verse";
+  /** 서재 필터용 장르 (철학, 소설, 시 …) */
+  genre?: string;
+  /** 구텐베르크 머리말의 제목 대신 쓸 제목 (널리 알려진 이름) */
+  title?: string;
   /** 구텐베르크 머리말의 저자 이름 대신 쓸 이름 (예: 원어 표기) */
   author?: string;
   /** 저작권 확인용 (docs/specs/S6.md "저작권 기준"). 번역서는 번역자도 */
@@ -23,6 +27,10 @@ export const BOOKS: Record<string, BookConfig> = {
   "15877": {
     language: "en",
     form: "prose",
+    genre: "철학",
+    // 구텐베르크 제목은 1862년 판 제목 "Thoughts of Marcus Aurelius Antoninus"
+    title: "Meditations",
+    author: "Marcus Aurelius",
     chapterFilter: (t) => ROMAN_CHAPTER.test(t),
     authorDied: 180,
     translatorDied: 1879,
@@ -31,6 +39,7 @@ export const BOOKS: Record<string, BookConfig> = {
   "1982": {
     language: "ja",
     form: "prose",
+    genre: "소설",
     startAfter: "芥川龍之介",
     singleChapter: "羅生門",
     author: "芥川龍之介",
