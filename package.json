@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "db:seed": "tsx scripts/seed.ts"
+    "db:seed": "tsx scripts/seed.ts",
+    "eval:sentences": "tsx scripts/eval-sentences.ts"
   },
   "dependencies": {
     "cheerio": "^1.2.0",
@@ -20,7 +21,9 @@
     "next": "16.5.0",
     "postgres": "^4.2.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "wink-eng-lite-web-model": "^1.8.1",
+    "wink-nlp": "^2.4.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
