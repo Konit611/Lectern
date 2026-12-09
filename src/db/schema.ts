@@ -99,6 +99,13 @@ export const highlights = pgTable(
   (t) => [uniqueIndex("highlights_sentence_uq").on(t.sentenceId), index("highlights_book_idx").on(t.bookId)],
 ).enableRLS();
 
+/** 앱 설정 (key → value). 하이라이트 색처럼 모든 기기에서 같아야 하는 것. 계정이 생기면(v1.0) user_id를 더한다 */
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS();
+
 export type Book = typeof books.$inferSelect;
 export type Chapter = typeof chapters.$inferSelect;
 export type Sentence = typeof sentences.$inferSelect;

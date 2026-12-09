@@ -5,10 +5,12 @@ import { AppShell, HighlightsButton } from "@/components/app-shell";
 import { BookCover } from "@/components/book-cover";
 import { BookHighlights } from "@/components/highlight-list";
 import { IconBack, IconCheck, IconPlay } from "@/components/icons";
+import { hlStyle } from "@/lib/design/highlight-color";
 import { LANGUAGE_LABELS, titleFont } from "@/lib/design/labels";
 import { getDb } from "@/db";
 import { listHighlights } from "@/lib/highlights/store";
 import { getBookToc, getProgress } from "@/lib/reader/queries";
+import { getHighlightColor } from "@/lib/settings/store";
 
 export default function BookPage({ params, searchParams }: PageProps<"/books/[id]">) {
   return (
@@ -32,7 +34,12 @@ async function Toc({ params, searchParams }: Pick<PageProps<"/books/[id]">, "par
   const id = Number((await params).id);
   if (!Number.isSafeInteger(id)) notFound();
   const tab = (await searchParams).tab === "highlights" ? "highlights" : "toc";
-  const [toc, pos, marks] = await Promise.all([getBookToc(id), getProgress(id), listHighlights(getDb(), { bookId: id })]);
+  const [toc, pos, marks, hlColor] = await Promise.all([
+    getBookToc(id),
+    getProgress(id),
+    listHighlights(getDb(), { bookId: id }),
+    getHighlightColor(getDb()),
+  ]);
   if (!toc) notFound();
 
   const verse = toc.form === "verse";
@@ -99,7 +106,9 @@ async function Toc({ params, searchParams }: Pick<PageProps<"/books/[id]">, "par
         ))}
       </nav>
       {tab === "highlights" ? (
-        <BookHighlights items={marks} verse={verse} />
+        <div style={hlStyle(hlColor)}>
+          <BookHighlights items={marks} verse={verse} />
+        </div>
       ) : (
         <ol>
           {toc.chapters.map((c, i) => {

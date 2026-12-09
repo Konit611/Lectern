@@ -12,7 +12,7 @@
   --accent: #ffc72c;
   --accent-soft: #fff1c2;
   --accent-ink: #111111;
-  /* 하이라이트 색: 설정에서 바꾸면 layout 스크립트·설정 화면이 이 값을 덮어쓴다 */
+  /* 하이라이트 색 기본값. 설정(DB)의 색은 각 화면 바깥 요소의 style로 덮어쓴다 */
   --hl: #ffc72c;
   --hl-strength: 42%;
 }

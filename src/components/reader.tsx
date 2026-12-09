@@ -4,16 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { IconBack, IconCheck, IconClose, IconMarker, IconNext, IconNote } from "@/components/icons";
-import {
-  applyHighlightColor,
-  HIGHLIGHT_COLOR_KEYS,
-  HIGHLIGHT_COLOR_PREF,
-  HIGHLIGHT_COLORS,
-  type HighlightColor,
-} from "@/lib/design/highlight-color";
+import { HIGHLIGHT_COLOR_KEYS, HIGHLIGHT_COLORS, hlStyle, type HighlightColor } from "@/lib/design/highlight-color";
 import { highlightSentence, saveSentenceNote, unhighlightSentence } from "@/lib/highlights/actions";
 import type { SavedHighlight } from "@/lib/highlights/store";
 import { saveProgress } from "@/lib/reader/actions";
+import { saveHighlightColor } from "@/lib/settings/actions";
 import type { ChapterContent } from "@/lib/reader/queries";
 
 type Mode = "paragraph" | "sentence";
@@ -76,6 +71,8 @@ type Props = {
   peekSentenceId: number | null;
   /** 이 장의 하이라이트 */
   initialHighlights: SavedHighlight[];
+  /** 설정의 하이라이트 색 (DB, 모든 기기 공통) */
+  highlightColor: HighlightColor;
 };
 
 export function Reader({
@@ -90,6 +87,7 @@ export function Reader({
   initialSentenceId,
   peekSentenceId,
   initialHighlights,
+  highlightColor,
 }: Props) {
   const router = useRouter();
   const ja = language === "ja";
@@ -97,7 +95,7 @@ export function Reader({
   const serif = ja ? "font-serif-ja" : language === "ko" ? "font-serif-ko" : "font-serif";
   const [mode, setMode] = usePref<Mode>("lectern.mode", ["paragraph", "sentence"], "paragraph");
   const [fontSize, setFontSize] = usePref<FontSize>("lectern.fontSize", FONT_SIZES, "M");
-  const [hlColor, setHlColor] = usePref<HighlightColor>(HIGHLIGHT_COLOR_PREF, HIGHLIGHT_COLOR_KEYS, "yellow");
+  const [hlColor, setHlColor] = useState(highlightColor);
   const [currentId, setCurrentId] = useState(initialSentenceId);
   const [selectedId, setSelectedId] = useState<number | null>(peekSentenceId);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -299,9 +297,15 @@ export function Reader({
     else next();
   };
 
-  const pickColor = (c: HighlightColor) => {
+  const pickColor = async (c: HighlightColor) => {
+    if (c === hlColor) return;
+    const before = hlColor;
     setHlColor(c);
-    applyHighlightColor(c);
+    const ok = await saveHighlightColor(c).catch(() => false);
+    if (!ok) {
+      setHlColor(before);
+      showToast("색을 저장하지 못했어요");
+    }
   };
 
   const nextSentence = all[index + 1];
@@ -316,7 +320,7 @@ export function Reader({
   const yellowBtn = `${roundBtn} bg-accent text-accent-ink shadow-[0_6px_14px_rgba(255,199,44,0.45)]`;
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col" style={hlStyle(hlColor)}>
       <header className="sticky top-0 z-10 bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-3xl items-center gap-2.5 px-4">
           <Link href="/" aria-label="서재로" title="서재" className={`${roundBtn} h-10 w-10 bg-field`}>
@@ -516,7 +520,7 @@ export function Reader({
                 <button
                   key={c}
                   type="button"
-                  onClick={() => pickColor(c)}
+                  onClick={() => void pickColor(c)}
                   aria-pressed={hlColor === c}
                   aria-label={HIGHLIGHT_COLORS[c].label}
                   title={HIGHLIGHT_COLORS[c].label}

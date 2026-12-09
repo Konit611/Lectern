@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Reader } from "@/components/reader";
 import { getDb } from "@/db";
 import { highlightsForChapter } from "@/lib/highlights/store";
+import { getHighlightColor } from "@/lib/settings/store";
 import { getBookToc, getChapter, getProgress } from "@/lib/reader/queries";
 
 export default function ReadPage(props: PageProps<"/books/[id]/read">) {
@@ -27,11 +28,12 @@ async function ReadContent({ params, searchParams }: PageProps<"/books/[id]/read
   // 장 번호가 주소에 있으면 본문도 목차·진행 위치와 함께 불러온다 (DB 왕복을 줄인다)
   const chParam = one(sp.ch);
   const requested = chParam != null && /^\d+$/.test(chParam) ? Number(chParam) : null;
-  const [toc, pos, early, earlyHl] = await Promise.all([
+  const [toc, pos, early, earlyHl, hlColor] = await Promise.all([
     getBookToc(id),
     getProgress(id),
     requested != null ? getChapter(id, requested) : null,
     requested != null ? highlightsForChapter(getDb(), id, requested) : null,
+    getHighlightColor(getDb()),
   ]);
   if (!toc || toc.chapters.length === 0) notFound();
 
@@ -71,6 +73,7 @@ async function ReadContent({ params, searchParams }: PageProps<"/books/[id]/read
       initialSentenceId={initialSentenceId}
       peekSentenceId={peekSentenceId}
       initialHighlights={highlights}
+      highlightColor={hlColor}
     />
   );
 }

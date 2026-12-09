@@ -4,7 +4,9 @@ import { AppShell } from "@/components/app-shell";
 import { EmptyHighlights, HighlightEntry } from "@/components/highlight-list";
 import { IconBack } from "@/components/icons";
 import { getDb } from "@/db";
+import { hlStyle } from "@/lib/design/highlight-color";
 import { listHighlights } from "@/lib/highlights/store";
+import { getHighlightColor } from "@/lib/settings/store";
 
 export const metadata = { title: "하이라이트 · Lectern" };
 
@@ -28,14 +30,14 @@ export default function HighlightsPage() {
 }
 
 async function All() {
-  const items = await listHighlights(getDb());
+  const [items, hlColor] = await Promise.all([listHighlights(getDb()), getHighlightColor(getDb())]);
   if (items.length === 0) return <EmptyHighlights />;
   return (
     <>
       <p className="mt-2 text-xs font-semibold text-muted">
         {items.length}개 · 책 {new Set(items.map((h) => h.bookId)).size}권
       </p>
-      <ul className="mt-2">
+      <ul className="mt-2" style={hlStyle(hlColor)}>
         {items.map((h) => (
           <HighlightEntry key={h.sentenceId} h={h} showBook />
         ))}

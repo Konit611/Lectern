@@ -1,4 +1,7 @@
-// 하이라이트 색: 한 가지를 설정에서 골라 둔다 (기기별, localStorage). 모든 화면은 CSS 변수 --hl을 쓴다
+// 하이라이트 색: 한 가지를 설정에서 골라 둔다. DB에 저장해 모든 기기에서 같다.
+// 화면은 CSS 변수 --hl을 쓰고, 그 값은 각 화면의 바깥 요소 style로 넣는다
+import type { CSSProperties } from "react";
+
 export const HIGHLIGHT_COLORS = {
   yellow: { label: "노랑", value: "#ffc72c" },
   green: { label: "초록", value: "#6fd66f" },
@@ -8,13 +11,13 @@ export const HIGHLIGHT_COLORS = {
 } as const;
 export type HighlightColor = keyof typeof HIGHLIGHT_COLORS;
 export const HIGHLIGHT_COLOR_KEYS = Object.keys(HIGHLIGHT_COLORS) as HighlightColor[];
-export const HIGHLIGHT_COLOR_PREF = "lectern.hlColor";
+export const DEFAULT_HIGHLIGHT_COLOR: HighlightColor = "yellow";
 
-/** 첫 화면을 그리기 전에 저장된 색을 --hl에 넣는다 (layout의 <script>) */
-export const HIGHLIGHT_COLOR_SCRIPT = `try{var c=${JSON.stringify(
-  Object.fromEntries(Object.entries(HIGHLIGHT_COLORS).map(([k, v]) => [k, v.value])),
-)}[localStorage.getItem(${JSON.stringify(HIGHLIGHT_COLOR_PREF)})];if(c)document.documentElement.style.setProperty("--hl",c)}catch(e){}`;
+export function isHighlightColor(v: unknown): v is HighlightColor {
+  return typeof v === "string" && Object.hasOwn(HIGHLIGHT_COLORS, v);
+}
 
-export function applyHighlightColor(key: HighlightColor) {
-  document.documentElement.style.setProperty("--hl", HIGHLIGHT_COLORS[key].value);
+/** 바깥 요소에 넣을 style: 안쪽의 .hl, border-hl이 이 색을 쓴다 */
+export function hlStyle(c: HighlightColor): CSSProperties {
+  return { "--hl": HIGHLIGHT_COLORS[c].value } as CSSProperties;
 }
