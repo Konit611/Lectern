@@ -2,10 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AppShell, Logo } from "@/components/app-shell";
 import { BookCover } from "@/components/book-cover";
-import { IconClock, IconPlay } from "@/components/icons";
+import { IconPlay } from "@/components/icons";
 import { coverDesign } from "@/lib/design/cover";
 import { LANGUAGE_LABELS, titleFont } from "@/lib/design/labels";
-import { formatMinutes, readingMinutes } from "@/lib/design/reading-time";
 import { listBooks, type BookListItem } from "@/lib/reader/queries";
 
 
@@ -149,11 +148,6 @@ function monogram(name: string): string {
   return name[0];
 }
 
-function remaining(b: BookListItem): string {
-  const total = readingMinutes(b.chars, b.language);
-  return formatMinutes(Math.max(1, Math.round((total * (100 - b.percent)) / 100)));
-}
-
 function ReadingCard({ book: b }: { book: BookListItem }) {
   return (
     <div className="grid w-[250px] shrink-0 snap-start grid-cols-[72px_1fr] gap-3.5 rounded-2xl bg-side p-4 lg:w-auto">
@@ -164,7 +158,7 @@ function ReadingCard({ book: b }: { book: BookListItem }) {
         <p className={`line-clamp-2 text-[15px] font-bold leading-tight ${titleFont(b.language)}`}>{b.title}</p>
         <p className={`mt-1 truncate text-xs text-muted ${titleFont(b.language)}`}>{b.author}</p>
         <p className="mt-2.5 truncate text-xs font-semibold">
-          {b.resume?.title} · {b.form === "verse" ? `${b.chapterCount}편` : `${remaining(b)} 남음`}
+          {b.resume?.title} 읽는 중
         </p>
       </div>
       <div className="col-span-2 flex items-center gap-3">
@@ -185,7 +179,6 @@ function ReadingCard({ book: b }: { book: BookListItem }) {
 }
 
 function ShelfRow({ book: b }: { book: BookListItem }) {
-  const minutes = readingMinutes(b.chars, b.language);
   return (
     <Link href={`/books/${b.id}`} className="grid grid-cols-[56px_1fr_auto] gap-3.5 border-b border-line py-3.5">
       <BookCover {...b} className="w-14" showAuthor={false} />
@@ -195,8 +188,7 @@ function ShelfRow({ book: b }: { book: BookListItem }) {
           <p className={`mt-0.5 truncate text-xs text-muted ${titleFont(b.language)}`}>{b.author}</p>
         </div>
         <p className="flex items-center gap-1 text-[11px] font-semibold text-muted">
-          <IconClock className="h-3 w-3" />
-          <b className="text-foreground">{b.form === "verse" ? `${b.chapterCount}편` : formatMinutes(minutes)}</b>
+          <b className="text-foreground">{b.form === "verse" ? `${b.chapterCount}편` : `${b.chapterCount}장`}</b>
           · {LANGUAGE_LABELS[b.language] ?? b.language}
           {b.genre && ` · ${b.genre}`}
         </p>

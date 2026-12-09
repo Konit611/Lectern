@@ -3,9 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import { BookCover } from "@/components/book-cover";
-import { IconBack, IconCheck, IconClock, IconPlay } from "@/components/icons";
+import { IconBack, IconCheck, IconPlay } from "@/components/icons";
 import { LANGUAGE_LABELS, titleFont } from "@/lib/design/labels";
-import { formatMinutes, readingMinutes } from "@/lib/design/reading-time";
 import { getBookToc, getProgress } from "@/lib/reader/queries";
 
 export default function BookPage({ params }: PageProps<"/books/[id]">) {
@@ -44,9 +43,8 @@ async function Toc({ params }: { params: PageProps<"/books/[id]">["params"] }) {
           <h1 className={`text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl ${titleFont(toc.language)}`}>{toc.title}</h1>
           <p className={`mt-1.5 text-sm text-muted ${titleFont(toc.language)}`}>{toc.author}</p>
           <p className="mt-3 flex flex-wrap items-center gap-1 text-[11px] font-semibold text-muted">
-            <IconClock className="h-3 w-3" />
             <b className="text-foreground">
-              {verse ? `${toc.chapters.length}편` : formatMinutes(readingMinutes(toc.chars, toc.language))}
+              {verse ? `${toc.chapters.length}편` : `${toc.chapters.length}장`}
             </b>
             · {LANGUAGE_LABELS[toc.language] ?? toc.language}
             {toc.genre && ` · ${toc.genre}`}
@@ -90,7 +88,7 @@ async function Toc({ params }: { params: PageProps<"/books/[id]">["params"] }) {
                 <span className="min-w-0 flex-1">
                   <span className={`block truncate text-sm font-bold ${verse ? "font-serif-ko" : titleFont(toc.language)}`}>{c.title}</span>
                   <span className="mt-0.5 block text-[11px] text-muted">
-                    {verse ? `${c.sentences}행` : `${c.sentences}문장 · ${formatMinutes(readingMinutes(c.chars, toc.language))}`}
+                    {verse ? `${c.sentences}행` : `${c.sentences}문장`}
                   </span>
                 </span>
                 {current && (

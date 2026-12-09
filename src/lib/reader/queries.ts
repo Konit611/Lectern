@@ -13,8 +13,6 @@ export type BookListItem = {
   genre: string | null;
   totalSentences: number;
   chapterCount: number;
-  /** 본문 글자 수 (읽는 시간 계산용) */
-  chars: number;
   /** 0~100. 읽던 문장까지의 비율 */
   percent: number;
   /** 읽던 곳이 있으면 그 장 */
@@ -44,7 +42,6 @@ export async function listBooks(): Promise<BookListItem[]> {
       .select({
         bookId: sentences.bookId,
         total: count(sentences.id),
-        chars: sql<number>`coalesce(sum(length(${sentences.text})), 0)::int`,
         chapters: sql<number>`count(distinct ${sentences.chapterId})::int`,
       })
       .from(sentences)
@@ -70,7 +67,6 @@ export async function listBooks(): Promise<BookListItem[]> {
       genre: r.genre,
       totalSentences: total,
       chapterCount: st?.chapters ?? 0,
-      chars: st?.chars ?? 0,
       percent: res && total > 0 ? Math.min(100, Math.round(((res.order + 1) / total) * 100)) : 0,
       resume: res ? { order: res.chapterOrder, title: res.chapterTitle } : null,
       readAt: res ? r.readAt : null,
@@ -78,7 +74,7 @@ export async function listBooks(): Promise<BookListItem[]> {
   });
 }
 
-export type TocChapter = { order: number; title: string; sentences: number; firstOrder: number; chars: number };
+export type TocChapter = { order: number; title: string; sentences: number; firstOrder: number };
 export type BookToc = {
   id: number;
   title: string;
@@ -88,7 +84,6 @@ export type BookToc = {
   form: string;
   genre: string | null;
   totalSentences: number;
-  chars: number;
   chapters: TocChapter[];
 };
 
@@ -105,7 +100,6 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
       title: chapters.title,
       sentences: count(sentences.id),
       firstOrder: min(sentences.order),
-      chars: sql<number>`coalesce(sum(length(${sentences.text})), 0)::int`,
     })
     .from(chapters)
     .leftJoin(sentences, eq(sentences.chapterId, chapters.id))
@@ -117,7 +111,6 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
     title: c.title,
     sentences: c.sentences,
     firstOrder: c.firstOrder ?? 0,
-    chars: c.chars,
   }));
   return {
     id: book.id,
@@ -127,7 +120,6 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
     form: book.form,
     genre: book.genre,
     totalSentences: tocChapters.reduce((n, c) => n + c.sentences, 0),
-    chars: tocChapters.reduce((n, c) => n + c.chars, 0),
     chapters: tocChapters,
   };
 }

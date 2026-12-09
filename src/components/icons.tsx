@@ -30,12 +30,6 @@ export const IconGrid = ({ className }: P) => (
     <rect x="14" y="14" width="7" height="7" rx="1.5" />
   </svg>
 );
-export const IconClock = ({ className }: P) => (
-  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M12 7v5l3 2" />
-  </svg>
-);
 /** 로고: 독서대 */
 export const IconLectern = ({ className }: P) => (
   <svg viewBox="0 0 24 24" className={className} {...base} strokeWidth={2.2} aria-hidden>
