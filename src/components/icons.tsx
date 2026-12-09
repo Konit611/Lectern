@@ -37,3 +37,22 @@ export const IconLectern = ({ className }: P) => (
     <path d="M12 10v10M8 20h8" />
   </svg>
 );
+/** 하이라이트 (형광펜) */
+export const IconMarker = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} {...base} strokeWidth={2.1} aria-hidden>
+    <path d="M15.5 4.5l4 4L10 18l-4.5.5L6 14z" />
+    <path d="M4 21h7" />
+  </svg>
+);
+/** 메모 */
+export const IconNote = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} {...base} strokeWidth={2.1} aria-hidden>
+    <path d="M5 4h14v11l-5 5H5z" />
+    <path d="M14 20v-5h5M9 9h6M9 12.5h3" />
+  </svg>
+);
+export const IconClose = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} {...base} aria-hidden>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);

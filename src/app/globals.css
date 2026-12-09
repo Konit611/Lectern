@@ -12,6 +12,9 @@
   --accent: #ffc72c;
   --accent-soft: #fff1c2;
   --accent-ink: #111111;
+  /* 하이라이트 색: 설정에서 바꾸면 layout 스크립트·설정 화면이 이 값을 덮어쓴다 */
+  --hl: #ffc72c;
+  --hl-strength: 42%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -26,6 +29,7 @@
     --accent: #ffc72c;
     --accent-soft: rgba(255, 199, 44, 0.22);
     --accent-ink: #111111;
+    --hl-strength: 34%;
   }
 }
 
@@ -40,6 +44,7 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
+  --color-hl: var(--hl);
   /* 본문: 기기에 있는 세리프 (iPhone은 New York). 웹 폰트를 받지 않는다 */
   --font-serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --font-serif-ja: "Hiragino Mincho ProN", "Yu Mincho", YuMincho, "Noto Serif JP", "Noto Serif CJK JP", serif;
@@ -69,4 +74,12 @@ body {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* 하이라이트된 문장: 줄이 바뀌어도 줄마다 배경을 칠한다 */
+.hl {
+  background: color-mix(in srgb, var(--hl) var(--hl-strength), transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  border-radius: 3px;
 }

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { AppShell, Logo } from "@/components/app-shell";
+import { AppShell, HighlightsButton, Logo } from "@/components/app-shell";
 import { BookCover } from "@/components/book-cover";
 import { IconPlay } from "@/components/icons";
 import { coverDesign } from "@/lib/design/cover";
@@ -12,8 +12,9 @@ export default function Home(props: PageProps<"/">) {
   return (
     <AppShell>
       <main className="mx-auto w-full max-w-6xl px-5 pb-16 pt-[max(1.25rem,env(safe-area-inset-top))] lg:px-9 lg:pt-7">
-        <div className="mb-5 lg:hidden">
+        <div className="mb-5 flex items-center justify-between lg:hidden">
           <Logo />
+          <HighlightsButton />
         </div>
         <Suspense fallback={<p className="mt-10 text-sm text-muted">불러오는 중…</p>}>
           <Library {...props} />

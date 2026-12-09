@@ -78,7 +78,29 @@ export const progress = pgTable("progress", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }).enableRLS();
 
+/**
+ * v0.2 하이라이트. 문장 하나에 하나, 메모는 하이라이트에 붙는다.
+ * 색은 기기별 설정이라 저장하지 않는다. 계정이 생기면(v1.0) user_id를 더한다
+ */
+export const highlights = pgTable(
+  "highlights",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    bookId: bigint("book_id", { mode: "number" })
+      .notNull()
+      .references(() => books.id, { onDelete: "cascade" }),
+    sentenceId: bigint("sentence_id", { mode: "number" })
+      .notNull()
+      .references(() => sentences.id, { onDelete: "cascade" }),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("highlights_sentence_uq").on(t.sentenceId), index("highlights_book_idx").on(t.bookId)],
+).enableRLS();
+
 export type Book = typeof books.$inferSelect;
 export type Chapter = typeof chapters.$inferSelect;
 export type Sentence = typeof sentences.$inferSelect;
 export type Progress = typeof progress.$inferSelect;
+export type Highlight = typeof highlights.$inferSelect;

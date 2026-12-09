@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { HIGHLIGHT_COLOR_SCRIPT } from "@/lib/design/highlight-color";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -21,7 +22,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
+    // 저장된 하이라이트 색을 그리기 전에 html style에 넣으므로 hydration 경고를 끈다
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: HIGHLIGHT_COLOR_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

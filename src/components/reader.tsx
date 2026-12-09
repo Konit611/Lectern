@@ -3,7 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { IconBack, IconCheck, IconNext } from "@/components/icons";
+import { IconBack, IconCheck, IconClose, IconMarker, IconNext, IconNote } from "@/components/icons";
+import {
+  applyHighlightColor,
+  HIGHLIGHT_COLOR_KEYS,
+  HIGHLIGHT_COLOR_PREF,
+  HIGHLIGHT_COLORS,
+  type HighlightColor,
+} from "@/lib/design/highlight-color";
+import { highlightSentence, saveSentenceNote, unhighlightSentence } from "@/lib/highlights/actions";
+import type { SavedHighlight } from "@/lib/highlights/store";
 import { saveProgress } from "@/lib/reader/actions";
 import type { ChapterContent } from "@/lib/reader/queries";
 
@@ -16,6 +25,8 @@ const SENTENCE_TEXT: Record<FontSize, string> = { S: "text-[22px]", M: "text-[26
 
 const SAVE_DELAY_MS = 2000;
 const HEADER_PX = 64;
+/** 하이라이트에서 열었을 때, 이만큼 읽어 나가면 그때부터 읽던 위치로 저장한다 */
+const PEEK_RESUME_SENTENCES = 10;
 
 // ── 기기별 설정 (localStorage). 서버 렌더에서는 기본값 ──────────────────────────
 const prefListeners = new Set<() => void>();
@@ -61,17 +72,37 @@ type Props = {
   prevChapter: number | null;
   nextChapter: number | null;
   initialSentenceId: number;
+  /** 하이라이트 목록에서 연 문장 (선택된 채로 열고, 잠깐 본 것으로는 읽던 위치를 바꾸지 않는다) */
+  peekSentenceId: number | null;
+  /** 이 장의 하이라이트 */
+  initialHighlights: SavedHighlight[];
 };
 
-export function Reader({ bookId, bookTitle, language, form, totalSentences, chapter, prevChapter, nextChapter, initialSentenceId }: Props) {
+export function Reader({
+  bookId,
+  bookTitle,
+  language,
+  form,
+  totalSentences,
+  chapter,
+  prevChapter,
+  nextChapter,
+  initialSentenceId,
+  peekSentenceId,
+  initialHighlights,
+}: Props) {
   const router = useRouter();
   const ja = language === "ja";
   const verse = form === "verse";
   const serif = ja ? "font-serif-ja" : language === "ko" ? "font-serif-ko" : "font-serif";
   const [mode, setMode] = usePref<Mode>("lectern.mode", ["paragraph", "sentence"], "paragraph");
   const [fontSize, setFontSize] = usePref<FontSize>("lectern.fontSize", FONT_SIZES, "M");
+  const [hlColor, setHlColor] = usePref<HighlightColor>(HIGHLIGHT_COLOR_PREF, HIGHLIGHT_COLOR_KEYS, "yellow");
   const [currentId, setCurrentId] = useState(initialSentenceId);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(peekSentenceId);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [noteFor, setNoteFor] = useState<number | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const all = useMemo(
     () =>
@@ -93,9 +124,15 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
   // ── 읽던 위치 저장: 바뀐 뒤 2초, 화면을 떠날 때는 바로 ─────────────────────────
   const latest = useRef(currentId);
   const saved = useRef<number | null>(null);
+  // 하이라이트에서 열었으면, 그 문장에서 몇 문장 더 읽어 나가기 전까지는 저장하지 않는다
+  const peekOrder = useMemo(() => all.find((s) => s.id === peekSentenceId)?.order ?? null, [all, peekSentenceId]);
+  const peeking = useRef(peekOrder != null);
+  useEffect(() => {
+    if (peekOrder != null && current.order >= peekOrder + PEEK_RESUME_SENTENCES) peeking.current = false;
+  }, [current.order, peekOrder]);
   const flush = useCallback(() => {
     const id = latest.current;
-    if (saved.current === id) return;
+    if (peeking.current || saved.current === id) return;
     saved.current = id;
     void saveProgress(bookId, id).catch(() => {
       saved.current = null; // 다음 기회에 다시
@@ -119,6 +156,52 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
     };
   }, [flush]);
 
+  // ── 하이라이트·메모: 화면에 먼저 반영하고 저장, 실패하면 되돌린다 ─────────────────
+  const [marks, setMarks] = useState(() => new Map(initialHighlights.map((h) => [h.sentenceId, h.note])));
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((t) => (t === msg ? null : t)), 2500);
+  }, []);
+  const setMark = (sid: number, note: string | null | undefined) =>
+    setMarks((m) => {
+      const n = new Map(m);
+      if (note === undefined) n.delete(sid);
+      else n.set(sid, note);
+      return n;
+    });
+  const toggleHighlight = async (sid: number) => {
+    const had = marks.has(sid);
+    const before = marks.get(sid);
+    if (had) {
+      if (before && !window.confirm("메모도 함께 지워져요. 하이라이트를 지울까요?")) return;
+      setMark(sid, undefined);
+      const ok = await unhighlightSentence(bookId, sid).catch(() => false);
+      if (!ok) {
+        setMark(sid, before ?? null);
+        showToast("지우지 못했어요. 다시 해 주세요");
+      }
+    } else {
+      setMark(sid, null);
+      const r = await highlightSentence(bookId, sid).catch(() => null);
+      if (!r) {
+        setMark(sid, undefined);
+        showToast("저장하지 못했어요. 다시 해 주세요");
+      } else setMark(sid, r.note);
+    }
+  };
+  const saveNote = async (sid: number, text: string) => {
+    const had = marks.has(sid);
+    const before = marks.get(sid);
+    const clean = text.trim() || null;
+    setMark(sid, clean);
+    setNoteFor(null);
+    const r = await saveSentenceNote(bookId, sid, text).catch(() => null);
+    if (!r) {
+      setMark(sid, had ? (before ?? null) : undefined);
+      showToast("메모를 저장하지 못했어요");
+    } else setMark(sid, r.note);
+  };
+
   // ── 이동 ────────────────────────────────────────────────────────────────────
   const next = useCallback(() => {
     if (index < all.length - 1) setCurrentId(all[index + 1].id);
@@ -130,7 +213,7 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
   }, [index, all, prevChapter, goChapter]);
 
   useEffect(() => {
-    if (mode !== "sentence") return;
+    if (mode !== "sentence" || noteFor != null || settingsOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
         e.preventDefault();
@@ -142,7 +225,19 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, next, prev]);
+  }, [mode, next, prev, noteFor, settingsOpen]);
+
+  // Esc: 열린 것을 닫는다 (메모 시트 → 설정 → 선택)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (noteFor != null) setNoteFor(null);
+      else if (settingsOpen) setSettingsOpen(false);
+      else setSelectedId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [noteFor, settingsOpen]);
 
   // ── 문단 모드: 처음과 모드 전환 때 지금 문장으로 스크롤, 스크롤하면 지금 문장 갱신 ───
   const articleRef = useRef<HTMLElement>(null);
@@ -204,7 +299,10 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
     else next();
   };
 
-  const cycleFont = () => setFontSize(FONT_SIZES[(FONT_SIZES.indexOf(fontSize) + 1) % FONT_SIZES.length]);
+  const pickColor = (c: HighlightColor) => {
+    setHlColor(c);
+    applyHighlightColor(c);
+  };
 
   const nextSentence = all[index + 1];
   const chapterPercent = Math.round(((index + 1) / all.length) * 100);
@@ -232,9 +330,10 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
           </Link>
           <button
             type="button"
-            onClick={cycleFont}
-            className={`${roundBtn} h-10 w-10 bg-field font-serif text-sm font-bold`}
-            aria-label={`글자 크기 ${fontSize}`}
+            onClick={() => setSettingsOpen((o) => !o)}
+            className={`${roundBtn} h-10 w-10 font-serif text-sm font-bold ${settingsOpen ? "bg-foreground text-background" : "bg-field"}`}
+            aria-label="보기 설정 (글자 크기, 하이라이트 색)"
+            aria-expanded={settingsOpen}
           >
             Aa
           </button>
@@ -271,11 +370,18 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
                     <span
                       data-sid={s.id}
                       onClick={() => setSelectedId((cur) => (cur === s.id ? null : s.id))}
-                      className={`cursor-pointer rounded-[3px] transition-colors ${
-                        selectedId === s.id ? "bg-accent-soft shadow-[0_0_0_2px_var(--accent-soft)]" : ""
+                      className={`cursor-pointer rounded-[3px] transition-colors [box-decoration-break:clone] ${marks.has(s.id) ? "hl" : ""} ${
+                        selectedId === s.id
+                          ? marks.has(s.id)
+                            ? "underline decoration-foreground/45 decoration-2 underline-offset-[0.25em]"
+                            : "bg-field"
+                          : ""
                       }`}
                     >
                       {s.text}
+                      {marks.get(s.id) && (
+                        <span className="ml-1 inline-block h-[0.4em] w-[0.4em] rounded-full bg-foreground/55 align-[0.3em]" aria-label="메모 있음" />
+                      )}
                     </span>
                   </span>
                 ))}
@@ -296,7 +402,39 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
               {chapter.title}
               {current.label && ` · ${current.label}`}
             </p>
-            <p className={`${serif} leading-[1.5] ${SENTENCE_TEXT[fontSize]}`}>{current.text}</p>
+            <p className={`${serif} leading-[1.5] ${SENTENCE_TEXT[fontSize]}`}>
+              <span className={marks.has(current.id) ? "hl" : undefined}>{current.text}</span>
+            </p>
+            <div className="mt-5 flex flex-wrap items-center gap-2 font-sans">
+              <button
+                type="button"
+                onClick={stop(() => void toggleHighlight(current.id))}
+                aria-pressed={marks.has(current.id)}
+                className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold ${
+                  marks.has(current.id) ? "bg-foreground text-background" : "border border-line text-foreground"
+                }`}
+              >
+                <IconMarker className="h-3.5 w-3.5" />
+                {marks.has(current.id) ? "하이라이트됨" : "하이라이트"}
+              </button>
+              <button
+                type="button"
+                onClick={stop(() => setNoteFor(current.id))}
+                className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-xs font-bold"
+              >
+                <IconNote className="h-3.5 w-3.5" />
+                {marks.get(current.id) ? "메모 고치기" : "메모"}
+              </button>
+            </div>
+            {marks.get(current.id) && (
+              <button
+                type="button"
+                onClick={stop(() => setNoteFor(current.id))}
+                className="mt-3 w-full whitespace-pre-wrap rounded-xl border-l-[3px] border-hl bg-field px-3.5 py-2.5 text-left font-sans text-sm leading-relaxed"
+              >
+                {marks.get(current.id)}
+              </button>
+            )}
             {nextSentence && (
               <p className={`${serif} mt-6 line-clamp-2 text-base leading-relaxed text-faint`} aria-hidden>
                 {nextSentence.text}
@@ -346,6 +484,178 @@ export function Reader({ bookId, bookTitle, language, form, totalSentences, chap
           )}
         </div>
       </footer>
+
+      {/* 보기 설정: 글자 크기 + 하이라이트 색 */}
+      {settingsOpen && (
+        <>
+          <div className="fixed inset-0 z-20" onClick={() => setSettingsOpen(false)} aria-hidden />
+          <div
+            role="dialog"
+            aria-label="보기 설정"
+            className="fixed right-4 top-[calc(env(safe-area-inset-top)+4.25rem)] z-30 w-64 rounded-2xl bg-background p-4 shadow-[0_12px_40px_rgba(0,0,0,0.18)] ring-1 ring-line"
+          >
+            <p className="text-[11px] font-bold text-muted">글자 크기</p>
+            <div className="mt-2 grid grid-cols-3 gap-1 rounded-full bg-field p-1">
+              {FONT_SIZES.map((f, i) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setFontSize(f)}
+                  aria-pressed={fontSize === f}
+                  className={`h-8 rounded-full font-serif font-bold ${["text-xs", "text-sm", "text-base"][i]} ${
+                    fontSize === f ? "bg-foreground text-background" : "text-muted"
+                  }`}
+                >
+                  가
+                </button>
+              ))}
+            </div>
+            <p className="mt-4 text-[11px] font-bold text-muted">하이라이트 색</p>
+            <div className="mt-2 flex justify-between">
+              {HIGHLIGHT_COLOR_KEYS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => pickColor(c)}
+                  aria-pressed={hlColor === c}
+                  aria-label={HIGHLIGHT_COLORS[c].label}
+                  title={HIGHLIGHT_COLORS[c].label}
+                  className={`grid h-9 w-9 place-items-center rounded-full ${hlColor === c ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : ""}`}
+                  style={{ background: HIGHLIGHT_COLORS[c].value }}
+                >
+                  {hlColor === c && <IconCheck className="h-4 w-4 text-[#111]" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* 문단 모드: 고른 문장의 메뉴 */}
+      {mode === "paragraph" && selectedId != null && noteFor == null && (
+        <div className="fixed inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.75rem)] z-20 px-4">
+          <div className="mx-auto max-w-md rounded-2xl bg-foreground text-background shadow-[0_12px_32px_rgba(0,0,0,0.25)]">
+            {marks.get(selectedId) && (
+              <button
+                type="button"
+                onClick={() => setNoteFor(selectedId)}
+                className="line-clamp-3 w-full whitespace-pre-wrap border-b border-background/15 px-4 pb-2.5 pt-3 text-left text-[13px] leading-relaxed"
+              >
+                {marks.get(selectedId)}
+              </button>
+            )}
+            <div className="flex items-center gap-1 p-1.5">
+              <button
+                type="button"
+                onClick={() => void toggleHighlight(selectedId)}
+                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-[13px] font-bold hover:bg-background/10"
+              >
+                <IconMarker className="h-4 w-4" />
+                {marks.has(selectedId) ? "하이라이트 지우기" : "하이라이트"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setNoteFor(selectedId)}
+                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-[13px] font-bold hover:bg-background/10"
+              >
+                <IconNote className="h-4 w-4" />
+                {marks.get(selectedId) ? "메모 고치기" : "메모"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                aria-label="닫기"
+                className="grid h-10 w-10 place-items-center rounded-xl hover:bg-background/10"
+              >
+                <IconClose className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {noteFor != null && (
+        <NoteSheet
+          key={noteFor}
+          sentence={all.find((s) => s.id === noteFor)?.text ?? ""}
+          serif={serif}
+          initial={marks.get(noteFor) ?? ""}
+          onCancel={() => setNoteFor(null)}
+          onSave={(text) => void saveNote(noteFor, text)}
+        />
+      )}
+
+      {toast && (
+        <p
+          role="status"
+          className="fixed inset-x-0 top-[calc(env(safe-area-inset-top)+4.75rem)] z-40 mx-auto w-fit rounded-full bg-foreground px-4 py-2 text-xs font-bold text-background shadow-lg"
+        >
+          {toast}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** 메모 쓰기: 아래에서 올라오는 시트 */
+function NoteSheet({
+  sentence,
+  serif,
+  initial,
+  onCancel,
+  onSave,
+}: {
+  sentence: string;
+  serif: string;
+  initial: string;
+  onCancel: () => void;
+  onSave: (text: string) => void;
+}) {
+  const [text, setText] = useState(initial);
+  const changed = text.trim() !== initial.trim();
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/35 sm:items-center" onClick={onCancel}>
+      <form
+        role="dialog"
+        aria-label="메모"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (changed) onSave(text);
+          else onCancel();
+        }}
+        className="w-full max-w-lg rounded-t-3xl bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-3xl"
+      >
+        <p className={`${serif} line-clamp-4 border-l-[3px] border-hl pl-3 text-[15px] leading-relaxed text-muted`}>{sentence}</p>
+        <textarea
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
+          }}
+          maxLength={2000}
+          rows={4}
+          placeholder="이 문장에 대한 생각"
+          className="mt-4 w-full resize-none rounded-2xl bg-field px-4 py-3 text-[15px] leading-relaxed outline-none placeholder:text-faint focus:ring-2 focus:ring-foreground/20"
+        />
+        <div className="mt-3 flex items-center gap-2">
+          {initial && (
+            <button type="button" onClick={() => onSave("")} className="h-11 rounded-full px-3 text-xs font-bold text-muted">
+              메모 지우기
+            </button>
+          )}
+          <button type="button" onClick={onCancel} className="ml-auto h-11 rounded-full px-4 text-sm font-bold text-muted">
+            취소
+          </button>
+          <button
+            type="submit"
+            className="h-11 rounded-full bg-accent px-6 text-sm font-bold text-accent-ink shadow-[0_6px_14px_rgba(255,199,44,0.45)]"
+          >
+            저장
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
