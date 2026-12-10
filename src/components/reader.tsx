@@ -17,6 +17,17 @@ type FontSize = (typeof FONT_SIZES)[number];
 
 const PARAGRAPH_TEXT: Record<FontSize, string> = { S: "text-[17px]", M: "text-[19px]", L: "text-[22px]" };
 const SENTENCE_TEXT: Record<FontSize, string> = { S: "text-[22px]", M: "text-[26px]", L: "text-[31px]" };
+// 한 문장 모드의 폭: 글자 크기를 따라간다 (한·중·일 한 줄 약 18자, 라틴 약 24em ≈ 50자) + 좌우 여백 3.5rem
+const SENTENCE_WIDTH_CJK: Record<FontSize, string> = {
+  S: "max-w-[calc(18*22px+3.5rem)]",
+  M: "max-w-[calc(18*26px+3.5rem)]",
+  L: "max-w-[calc(18*31px+3.5rem)]",
+};
+const SENTENCE_WIDTH_LATIN: Record<FontSize, string> = {
+  S: "max-w-[calc(24*22px+3.5rem)]",
+  M: "max-w-[calc(24*26px+3.5rem)]",
+  L: "max-w-[calc(24*31px+3.5rem)]",
+};
 
 const SAVE_DELAY_MS = 2000;
 const HEADER_PX = 64;
@@ -92,7 +103,9 @@ export function Reader({
   const router = useRouter();
   const ja = language === "ja";
   const verse = form === "verse";
-  const serif = ja ? "font-serif-ja" : language === "ko" ? "font-serif-ko" : "font-serif";
+  const ko = language === "ko";
+  // 한국어는 띄어쓰기 단위로 줄을 바꾼다 (단어 가운데서 끊기지 않게). 일본어는 띄어쓰기가 없어 그대로
+  const serif = ja ? "font-serif-ja" : ko ? "font-serif-ko break-keep" : "font-serif";
   const [mode, setMode] = usePref<Mode>("lectern.mode", ["paragraph", "sentence"], "paragraph");
   const [fontSize, setFontSize] = usePref<FontSize>("lectern.fontSize", FONT_SIZES, "M");
   const [hlColor, setHlColor] = useState(highlightColor);
@@ -425,7 +438,7 @@ export function Reader({
           onPointerUp={onPointerUp}
           style={{ touchAction: "pan-y" }}
         >
-          <div lang={language} className={`mx-auto flex w-full flex-1 flex-col justify-center px-7 py-10 ${ja ? "max-w-[22em]" : "max-w-[38ch]"}`}>
+          <div lang={language} className={`mx-auto flex w-full flex-1 flex-col justify-center px-7 py-10 ${(ja || ko ? SENTENCE_WIDTH_CJK : SENTENCE_WIDTH_LATIN)[fontSize]}`}>
             <p className="mb-4 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
               {chapter.title}
               {current.label && ` · ${current.label}`}
