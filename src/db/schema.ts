@@ -62,7 +62,10 @@ export const sentences = pgTable(
     /** 원문의 절 번호 (예: Meditations의 "2"). 문장 text에서는 뺀다 */
     paragraphLabel: text("paragraph_label"),
     text: text("text").notNull(),
-    /** 시: 앞 문장과 같은 행에 이어지는 문장 (한 행에 문장이 여럿인 산문시 등). 산문은 늘 false */
+    /**
+     * 시: 앞 문장이 끝난 행에서 이어 시작하는 문장 (문장 사이가 행 바꿈이 아니라 공백). 산문은 늘 false.
+     * 시의 문장은 여러 행에 걸칠 수 있고, 문장 안의 행 바꿈은 text에 "\n"으로 들어 있다
+     */
     continuesLine: boolean("continues_line").notNull().default(false),
   },
   (t) => [

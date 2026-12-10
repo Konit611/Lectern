@@ -1,9 +1,9 @@
-// S7: 위키문헌 시집 가져오기. 시 한 편 = 장, 연 = 문단, 행 = 문장.
-// 한 행에 문장이 여럿이면(산문시 등) 마침표 규칙으로 나누고, 같은 행이라고 표시한다
+// S7: 위키문헌 시집 가져오기. 시 한 편 = 장, 연 = 문단.
+// 문장은 행이 아니라 문법상 문장: 여러 행에 걸치면 문장 안에 "\n"을 두고, 한 행에 여럿이면 나눈다 (segment/korean)
 import { and, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { rightsProblem } from "@/lib/gutenberg/books";
-import { splitKoreanLine } from "@/lib/segment/korean";
+import { LONG_SENTENCE_LINES, splitKoreanVerse } from "@/lib/segment/korean";
 import { fetchParsedHtml } from "@/lib/wikisource/api";
 import { collectionSubpages } from "@/lib/wikisource/collection";
 import { COLLECTIONS, type CollectionConfig } from "@/lib/wikisource/collections";
@@ -24,7 +24,13 @@ export type WikisourceImportOptions = {
   config?: CollectionConfig;
 };
 
-export type WikisourceImportSummary = SaveSummary & { title: string; downloaded: number; seconds: number };
+export type WikisourceImportSummary = SaveSummary & {
+  title: string;
+  downloaded: number;
+  seconds: number;
+  /** LONG_SENTENCE_LINES행이 넘는 문장 (마침표가 거의 없는 시). 가져온 뒤 눈으로 확인한다 */
+  longSentences: { poem: string; lines: number }[];
+};
 
 export async function importWikisourceCollection(
   collection: string,
@@ -55,19 +61,26 @@ export async function importWikisourceCollection(
   log(`${collection}: ${pages.length} pages`);
 
   const chapters: BookToSave["chapters"] = [];
+  const longSentences: { poem: string; lines: number }[] = [];
   for (const [i, page] of pages.entries()) {
     const r = await fetchParsedHtml(page, fetchOpts);
     if (r.downloaded) downloaded++;
     const stanzas = parsePoemHtml(r.html);
-    chapters.push({
-      title: page.slice(collection.length + 1),
-      // 한 행에 문장이 여럿이면 나누고, 이어지는 문장은 같은 행에 그리도록 표시한다
-      paragraphs: stanzas.map((lines) => {
-        const pieces = lines.flatMap((line) => splitKoreanLine(line).map((text, i) => ({ text, continues: i > 0 })));
-        return { label: null, sentences: pieces.map((p) => p.text), continuesLine: pieces.map((p) => p.continues) };
-      }),
+    const title = page.slice(collection.length + 1);
+    const paragraphs = stanzas.map((lines) => {
+      const ss = splitKoreanVerse(lines);
+      return { label: null, sentences: ss.map((s) => s.text), continuesLine: ss.map((s) => s.continuesLine) };
     });
-    log(`  ${i + 1}/${pages.length} ${page.slice(collection.length + 1)}: ${stanzas.length} stanzas${r.downloaded ? " (downloaded)" : ""}`);
+    chapters.push({ title, paragraphs });
+    log(`  ${i + 1}/${pages.length} ${title}: ${stanzas.length} stanzas${r.downloaded ? " (downloaded)" : ""}`);
+    // 마침표가 거의 없으면 연 하나가 통째로 한 문장이 된다 → 눈으로 확인할 수 있게 알린다
+    for (const text of paragraphs.flatMap((p) => p.sentences)) {
+      const n = text.split("\n").length;
+      if (n > LONG_SENTENCE_LINES) {
+        longSentences.push({ poem: title, lines: n });
+        log(`    ! long sentence (${n} lines): ${text.split("\n")[0]} …`);
+      }
+    }
   }
 
   const saved = await saveBook(
@@ -84,5 +97,5 @@ export async function importWikisourceCollection(
     },
     { replace: opts.replace },
   );
-  return { ...saved, title: config.title, downloaded, seconds: (Date.now() - started) / 1000 };
+  return { ...saved, title: config.title, downloaded, seconds: (Date.now() - started) / 1000, longSentences };
 }

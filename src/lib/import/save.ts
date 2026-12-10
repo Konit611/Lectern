@@ -20,7 +20,7 @@ export type BookToSave = {
     paragraphs: {
       label: string | null;
       sentences: string[];
-      /** 시: sentences[i]가 앞 문장과 같은 행이면 true (없으면 모두 false) */
+      /** 시: sentences[i]가 앞 문장이 끝난 행에서 이어 시작하면 true (없으면 모두 false) */
       continuesLine?: boolean[];
     }[];
   }[];

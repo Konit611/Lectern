@@ -324,7 +324,8 @@ export function Reader({
     fn();
   };
 
-  const sentenceSpan = (s: { id: number; text: string }) => (
+  /** 시는 한 문장이 여러 행에 걸치므로 행마다 조각(text)을 그린다. 메모 점은 마지막 조각에만 */
+  const sentenceSpan = (s: { id: number; text: string }, text = s.text, last = true) => (
     <span
       data-sid={s.id}
       onClick={() => setSelectedId((cur) => (cur === s.id ? null : s.id))}
@@ -336,8 +337,8 @@ export function Reader({
           : ""
       }`}
     >
-      {s.text}
-      {marks.get(s.id) && (
+      {text}
+      {last && marks.get(s.id) && (
         <span className="ml-1 inline-block h-[0.4em] w-[0.4em] rounded-full bg-foreground/55 align-[0.3em]" aria-label="메모 있음" />
       )}
     </span>
@@ -394,13 +395,13 @@ export function Reader({
                   </span>
                 )}
                 {verse
-                  ? // 시: 행마다 한 줄, 길어서 넘어가는 줄은 들여 쓴다. 한 행에 문장이 여럿이면 그 줄 안에 잇는다
-                    toLines(p.sentences).map((line) => (
-                      <span key={line[0].id} className="block pl-[1.5em] -indent-[1.5em]">
-                        {line.map((s, i) => (
-                          <Fragment key={s.id}>
+                  ? // 시: 행마다 한 줄, 길어서 넘어가는 줄은 들여 쓴다. 문장은 여러 행에 걸치거나 한 행에 여럿일 수 있다
+                    toVerseLines(p.sentences).map((line, li) => (
+                      <span key={li} className="block pl-[1.5em] -indent-[1.5em]">
+                        {line.map((seg, i) => (
+                          <Fragment key={`${seg.s.id}-${seg.part}`}>
                             {i > 0 && " "}
-                            {sentenceSpan(s)}
+                            {sentenceSpan(seg.s, seg.text, seg.last)}
                           </Fragment>
                         ))}
                       </span>
@@ -429,7 +430,8 @@ export function Reader({
               {chapter.title}
               {current.label && ` · ${current.label}`}
             </p>
-            <p className={`${serif} leading-[1.5] ${SENTENCE_TEXT[fontSize]}`}>
+            {/* 시의 문장은 여러 행일 수 있다 ("\n") */}
+            <p className={`${serif} whitespace-pre-line leading-[1.5] ${SENTENCE_TEXT[fontSize]}`}>
               {/* 문장을 누르면 메뉴, 문장 밖 빈 곳을 누르면 넘기기 */}
               <span
                 onClick={(e) => {
@@ -452,7 +454,7 @@ export function Reader({
               </span>
             </p>
             {nextSentence && (
-              <p className={`${serif} mt-6 line-clamp-2 text-base leading-relaxed text-faint`} aria-hidden>
+              <p className={`${serif} mt-6 line-clamp-2 whitespace-pre-line text-base leading-relaxed text-faint`} aria-hidden>
                 {nextSentence.text}
               </p>
             )}
@@ -642,7 +644,7 @@ function NoteSheet({
         }}
         className="w-full max-w-lg rounded-t-3xl bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:rounded-3xl"
       >
-        <p className={`${serif} line-clamp-4 border-l-[3px] border-hl pl-3 text-[15px] leading-relaxed text-muted`}>{sentence}</p>
+        <p className={`${serif} line-clamp-4 whitespace-pre-line border-l-[3px] border-hl pl-3 text-[15px] leading-relaxed text-muted`}>{sentence}</p>
         <textarea
           autoFocus
           value={text}
@@ -676,13 +678,17 @@ function NoteSheet({
   );
 }
 
-/** 시의 연 → 행들. continuesLine인 문장은 앞 행에 붙인다 */
-function toLines<T extends { continuesLine: boolean }>(sentences: T[]): T[][] {
-  const lines: T[][] = [];
-  for (const s of sentences) {
-    const last = lines[lines.length - 1];
-    if (s.continuesLine && last) last.push(s);
-    else lines.push([s]);
-  }
+/** 시의 연 → 화면의 행들. 문장 안의 "\n"에서 행을 바꾸고, continuesLine이 아닌 문장은 새 행에서 시작한다 */
+function toVerseLines<T extends { text: string; continuesLine: boolean }>(
+  sentences: T[],
+): { s: T; text: string; part: number; last: boolean }[][] {
+  const lines: { s: T; text: string; part: number; last: boolean }[][] = [];
+  sentences.forEach((s, i) => {
+    const parts = s.text.split("\n");
+    parts.forEach((text, part) => {
+      if (part > 0 || i === 0 || !s.continuesLine) lines.push([]);
+      lines[lines.length - 1].push({ s, text, part, last: part === parts.length - 1 });
+    });
+  });
   return lines;
 }

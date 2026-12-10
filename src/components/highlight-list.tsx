@@ -18,7 +18,7 @@ export function HighlightEntry({ h, showBook }: { h: HighlightItem; showBook: bo
         )}
         <p
           lang={h.language}
-          className={`border-l-[3px] border-hl pl-3.5 text-[16px] leading-[1.65] ${SERIF[h.language] ?? "font-serif"}`}
+          className={`whitespace-pre-line border-l-[3px] border-hl pl-3.5 text-[16px] leading-[1.65] ${SERIF[h.language] ?? "font-serif"}`}
         >
           {h.text}
         </p>
