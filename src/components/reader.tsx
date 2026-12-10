@@ -201,11 +201,14 @@ export function Reader({
   };
 
   // ── 이동 ────────────────────────────────────────────────────────────────────
+  // 한 문장 모드에서 넘기면 고른 문장(메뉴)은 닫는다
   const next = useCallback(() => {
+    setSelectedId(null);
     if (index < all.length - 1) setCurrentId(all[index + 1].id);
     else if (nextChapter != null) goChapter(nextChapter);
   }, [index, all, nextChapter, goChapter]);
   const prev = useCallback(() => {
+    setSelectedId(null);
     if (index > 0) setCurrentId(all[index - 1].id);
     else if (prevChapter != null) goChapter(prevChapter, true);
   }, [index, all, prevChapter, goChapter]);
@@ -292,6 +295,11 @@ export function Reader({
   };
   const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
     if (swipe.current?.moved) return;
+    // 메뉴가 열려 있으면 넘기지 않고 닫기만 한다
+    if (selectedId != null) {
+      setSelectedId(null);
+      return;
+    }
     const { left, width } = e.currentTarget.getBoundingClientRect();
     if (e.clientX - left < width * 0.35) prev();
     else next();
@@ -407,38 +415,27 @@ export function Reader({
               {current.label && ` · ${current.label}`}
             </p>
             <p className={`${serif} leading-[1.5] ${SENTENCE_TEXT[fontSize]}`}>
-              <span className={marks.has(current.id) ? "hl" : undefined}>{current.text}</span>
-            </p>
-            <div className="mt-5 flex flex-wrap items-center gap-2 font-sans">
-              <button
-                type="button"
-                onClick={stop(() => void toggleHighlight(current.id))}
-                aria-pressed={marks.has(current.id)}
-                className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold ${
-                  marks.has(current.id) ? "bg-foreground text-background" : "border border-line text-foreground"
+              {/* 문장을 누르면 메뉴, 문장 밖 빈 곳을 누르면 넘기기 */}
+              <span
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (swipe.current?.moved) return;
+                  setSelectedId((cur) => (cur === current.id ? null : current.id));
+                }}
+                className={`rounded-[3px] [box-decoration-break:clone] ${marks.has(current.id) ? "hl" : ""} ${
+                  selectedId === current.id
+                    ? marks.has(current.id)
+                      ? "underline decoration-foreground/45 decoration-2 underline-offset-[0.25em]"
+                      : "bg-field"
+                    : ""
                 }`}
               >
-                <IconMarker className="h-3.5 w-3.5" />
-                {marks.has(current.id) ? "하이라이트됨" : "하이라이트"}
-              </button>
-              <button
-                type="button"
-                onClick={stop(() => setNoteFor(current.id))}
-                className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-xs font-bold"
-              >
-                <IconNote className="h-3.5 w-3.5" />
-                {marks.get(current.id) ? "메모 고치기" : "메모"}
-              </button>
-            </div>
-            {marks.get(current.id) && (
-              <button
-                type="button"
-                onClick={stop(() => setNoteFor(current.id))}
-                className="mt-3 w-full whitespace-pre-wrap rounded-xl border-l-[3px] border-hl bg-field px-3.5 py-2.5 text-left font-sans text-sm leading-relaxed"
-              >
-                {marks.get(current.id)}
-              </button>
-            )}
+                {current.text}
+                {marks.get(current.id) && (
+                  <span className="ml-1.5 inline-block h-[0.3em] w-[0.3em] rounded-full bg-foreground/55 align-[0.35em]" aria-label="메모 있음" />
+                )}
+              </span>
+            </p>
             {nextSentence && (
               <p className={`${serif} mt-6 line-clamp-2 text-base leading-relaxed text-faint`} aria-hidden>
                 {nextSentence.text}
@@ -535,8 +532,8 @@ export function Reader({
         </>
       )}
 
-      {/* 문단 모드: 고른 문장의 메뉴 */}
-      {mode === "paragraph" && selectedId != null && noteFor == null && (
+      {/* 고른 문장의 메뉴 (두 모드 공통) */}
+      {selectedId != null && noteFor == null && (
         <div className="fixed inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.75rem)] z-20 px-4">
           <div className="mx-auto max-w-md rounded-2xl bg-foreground text-background shadow-[0_12px_32px_rgba(0,0,0,0.25)]">
             {marks.get(selectedId) && (
