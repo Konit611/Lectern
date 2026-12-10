@@ -4,6 +4,7 @@
 // 문장마다 고정 id가 있어야 v0.2 하이라이트·v0.3 설명을 붙일 수 있다 → 한 번 나눈 문장은 다시 나누지 않는다.
 import {
   bigint,
+  boolean,
   bigserial,
   index,
   integer,
@@ -61,6 +62,8 @@ export const sentences = pgTable(
     /** 원문의 절 번호 (예: Meditations의 "2"). 문장 text에서는 뺀다 */
     paragraphLabel: text("paragraph_label"),
     text: text("text").notNull(),
+    /** 시: 앞 문장과 같은 행에 이어지는 문장 (한 행에 문장이 여럿인 산문시 등). 산문은 늘 false */
+    continuesLine: boolean("continues_line").notNull().default(false),
   },
   (t) => [
     uniqueIndex("sentences_book_order_uq").on(t.bookId, t.order),

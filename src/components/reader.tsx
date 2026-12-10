@@ -2,7 +2,7 @@
 // 읽기 화면: ① 문단 전체 ② 한 문장씩. 두 모드는 "지금 문장"을 공유해서 바꿔도 같은 자리에 있다.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { IconBack, IconCheck, IconClose, IconMarker, IconNext, IconNote } from "@/components/icons";
 import { HIGHLIGHT_COLOR_KEYS, HIGHLIGHT_COLORS, hlStyle, type HighlightColor } from "@/lib/design/highlight-color";
 import { highlightSentence, saveSentenceNote, unhighlightSentence } from "@/lib/highlights/actions";
@@ -324,6 +324,25 @@ export function Reader({
     fn();
   };
 
+  const sentenceSpan = (s: { id: number; text: string }) => (
+    <span
+      data-sid={s.id}
+      onClick={() => setSelectedId((cur) => (cur === s.id ? null : s.id))}
+      className={`cursor-pointer rounded-[3px] transition-colors [box-decoration-break:clone] ${marks.has(s.id) ? "hl" : ""} ${
+        selectedId === s.id
+          ? marks.has(s.id)
+            ? "underline decoration-foreground/45 decoration-2 underline-offset-[0.25em]"
+            : "bg-field"
+          : ""
+      }`}
+    >
+      {s.text}
+      {marks.get(s.id) && (
+        <span className="ml-1 inline-block h-[0.4em] w-[0.4em] rounded-full bg-foreground/55 align-[0.3em]" aria-label="메모 있음" />
+      )}
+    </span>
+  );
+
   const roundBtn = "grid h-11 w-11 shrink-0 place-items-center rounded-full";
   const yellowBtn = `${roundBtn} bg-accent text-accent-ink shadow-[0_6px_14px_rgba(255,199,44,0.45)]`;
 
@@ -374,29 +393,25 @@ export function Reader({
                     {p.label}
                   </span>
                 )}
-                {p.sentences.map((s, i) => (
-                  // 시: 행마다 한 줄, 길어서 넘어가는 줄은 들여 쓴다
-                  <span key={s.id} className={verse ? "block pl-[1.5em] -indent-[1.5em]" : undefined}>
-                    {/* 일본어는 문장 사이에 공백을 넣지 않는다 */}
-                    {i > 0 && !ja && !verse && " "}
-                    <span
-                      data-sid={s.id}
-                      onClick={() => setSelectedId((cur) => (cur === s.id ? null : s.id))}
-                      className={`cursor-pointer rounded-[3px] transition-colors [box-decoration-break:clone] ${marks.has(s.id) ? "hl" : ""} ${
-                        selectedId === s.id
-                          ? marks.has(s.id)
-                            ? "underline decoration-foreground/45 decoration-2 underline-offset-[0.25em]"
-                            : "bg-field"
-                          : ""
-                      }`}
-                    >
-                      {s.text}
-                      {marks.get(s.id) && (
-                        <span className="ml-1 inline-block h-[0.4em] w-[0.4em] rounded-full bg-foreground/55 align-[0.3em]" aria-label="메모 있음" />
-                      )}
-                    </span>
-                  </span>
-                ))}
+                {verse
+                  ? // 시: 행마다 한 줄, 길어서 넘어가는 줄은 들여 쓴다. 한 행에 문장이 여럿이면 그 줄 안에 잇는다
+                    toLines(p.sentences).map((line) => (
+                      <span key={line[0].id} className="block pl-[1.5em] -indent-[1.5em]">
+                        {line.map((s, i) => (
+                          <Fragment key={s.id}>
+                            {i > 0 && " "}
+                            {sentenceSpan(s)}
+                          </Fragment>
+                        ))}
+                      </span>
+                    ))
+                  : p.sentences.map((s, i) => (
+                      <Fragment key={s.id}>
+                        {/* 일본어는 문장 사이에 공백을 넣지 않는다 */}
+                        {i > 0 && !ja && " "}
+                        {sentenceSpan(s)}
+                      </Fragment>
+                    ))}
               </p>
             ))}
           </div>
@@ -659,4 +674,15 @@ function NoteSheet({
       </form>
     </div>
   );
+}
+
+/** 시의 연 → 행들. continuesLine인 문장은 앞 행에 붙인다 */
+function toLines<T extends { continuesLine: boolean }>(sentences: T[]): T[][] {
+  const lines: T[][] = [];
+  for (const s of sentences) {
+    const last = lines[lines.length - 1];
+    if (s.continuesLine && last) last.push(s);
+    else lines.push([s]);
+  }
+  return lines;
 }

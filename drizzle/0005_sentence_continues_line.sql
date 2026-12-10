@@ -1,0 +1,1 @@
+ALTER TABLE "sentences" ADD COLUMN "continues_line" boolean DEFAULT false NOT NULL;

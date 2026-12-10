@@ -124,7 +124,7 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
   };
 }
 
-export type ReaderSentence = { id: number; order: number; text: string };
+export type ReaderSentence = { id: number; order: number; text: string; continuesLine: boolean };
 export type ReaderParagraph = { no: number; label: string | null; sentences: ReaderSentence[] };
 export type ChapterContent = { order: number; title: string; paragraphs: ReaderParagraph[] };
 
@@ -141,7 +141,14 @@ export async function getChapter(bookId: number, chapterOrder: number): Promise<
     .limit(1);
   if (!chapter) return null;
   const rows = await db
-    .select({ id: sentences.id, order: sentences.order, no: sentences.paragraphNo, label: sentences.paragraphLabel, text: sentences.text })
+    .select({
+      id: sentences.id,
+      order: sentences.order,
+      no: sentences.paragraphNo,
+      label: sentences.paragraphLabel,
+      text: sentences.text,
+      continuesLine: sentences.continuesLine,
+    })
     .from(sentences)
     .where(eq(sentences.chapterId, chapter.id))
     .orderBy(asc(sentences.order));
@@ -152,7 +159,7 @@ export async function getChapter(bookId: number, chapterOrder: number): Promise<
       p = { no: r.no, label: r.label, sentences: [] };
       paragraphs.push(p);
     }
-    p.sentences.push({ id: r.id, order: r.order, text: r.text });
+    p.sentences.push({ id: r.id, order: r.order, text: r.text, continuesLine: r.continuesLine });
   }
   return { order: chapter.order, title: chapter.title, paragraphs };
 }

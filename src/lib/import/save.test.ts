@@ -102,4 +102,24 @@ describe.skipIf(!db)("saveBook (local DB)", () => {
     const ss = await db!.select().from(schema.sentences).where(eq(schema.sentences.bookId, r.bookId)).orderBy(asc(schema.sentences.order));
     expect(ss.map((s) => s.text)).toEqual(many);
   });
+
+  it("stores which verse sentences continue the previous line (default false)", async () => {
+    const r = await saveBook(
+      db!,
+      book(id(), {
+        form: "verse",
+        chapters: [
+          {
+            title: "시",
+            paragraphs: [
+              { label: null, sentences: ["행 하나.", "같은 행.", "다음 행"], continuesLine: [false, true, false] },
+              { label: null, sentences: ["표시 없음"] },
+            ],
+          },
+        ],
+      }),
+    );
+    const ss = await db!.select().from(schema.sentences).where(eq(schema.sentences.bookId, r.bookId)).orderBy(asc(schema.sentences.order));
+    expect(ss.map((s) => s.continuesLine)).toEqual([false, true, false, false]);
+  });
 });

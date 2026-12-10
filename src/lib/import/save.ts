@@ -15,7 +15,15 @@ export type BookToSave = {
   /** 'prose' | 'verse' (기본 prose) */
   form?: string;
   genre?: string | null;
-  chapters: { title: string; paragraphs: { label: string | null; sentences: string[] }[] }[];
+  chapters: {
+    title: string;
+    paragraphs: {
+      label: string | null;
+      sentences: string[];
+      /** 시: sentences[i]가 앞 문장과 같은 행이면 true (없으면 모두 false) */
+      continuesLine?: boolean[];
+    }[];
+  }[];
 };
 
 export type SaveSummary = { bookId: number; chapters: number; paragraphs: number; sentences: number; replaced: boolean };
@@ -84,8 +92,9 @@ export async function saveBook(db: Db, book: BookToSave, opts: { replace?: boole
       
       // Process paragraphs in this chapter
       for (const p of chapter.paragraphs) {
-        for (const text of p.sentences) {
+        for (const [si, text] of p.sentences.entries()) {
           allRows.push({
+            continuesLine: p.continuesLine?.[si] ?? false,
             bookId: row.id,
             chapterId: chapterRow.id,
             order: order++,

@@ -1,7 +1,9 @@
-// S7: 위키문헌 시집 가져오기. 시 한 편 = 장, 연 = 문단, 행 = 문장 (시는 문장 분리를 하지 않는다)
+// S7: 위키문헌 시집 가져오기. 시 한 편 = 장, 연 = 문단, 행 = 문장.
+// 한 행에 문장이 여럿이면(산문시 등) 마침표 규칙으로 나누고, 같은 행이라고 표시한다
 import { and, eq } from "drizzle-orm";
 import * as schema from "@/db/schema";
 import { rightsProblem } from "@/lib/gutenberg/books";
+import { splitKoreanLine } from "@/lib/segment/korean";
 import { fetchParsedHtml } from "@/lib/wikisource/api";
 import { collectionSubpages } from "@/lib/wikisource/collection";
 import { COLLECTIONS, type CollectionConfig } from "@/lib/wikisource/collections";
@@ -59,7 +61,11 @@ export async function importWikisourceCollection(
     const stanzas = parsePoemHtml(r.html);
     chapters.push({
       title: page.slice(collection.length + 1),
-      paragraphs: stanzas.map((lines) => ({ label: null, sentences: lines })),
+      // 한 행에 문장이 여럿이면 나누고, 이어지는 문장은 같은 행에 그리도록 표시한다
+      paragraphs: stanzas.map((lines) => {
+        const pieces = lines.flatMap((line) => splitKoreanLine(line).map((text, i) => ({ text, continues: i > 0 })));
+        return { label: null, sentences: pieces.map((p) => p.text), continuesLine: pieces.map((p) => p.continues) };
+      }),
     });
     log(`  ${i + 1}/${pages.length} ${page.slice(collection.length + 1)}: ${stanzas.length} stanzas${r.downloaded ? " (downloaded)" : ""}`);
   }
