@@ -24,6 +24,12 @@ const SENTENCE_WIDTH_CJK: Record<FontSize, string> = {
   M: "max-w-[calc(18*26px+3.5rem)]",
   L: "max-w-[calc(18*31px+3.5rem)]",
 };
+// 시: 시행(30자 이하, PROSE_LINE_CHARS)이 넓은 화면에서는 한 줄에 들어가게. 좁은 화면에서 넘어가면 내어 쓴다
+const SENTENCE_WIDTH_VERSE: Record<FontSize, string> = {
+  S: "max-w-[calc(30*22px+3.5rem)]",
+  M: "max-w-[calc(30*26px+3.5rem)]",
+  L: "max-w-[calc(30*31px+3.5rem)]",
+};
 const SENTENCE_WIDTH_LATIN: Record<FontSize, string> = {
   S: "max-w-[calc(24*22px+3.5rem)]",
   M: "max-w-[calc(24*26px+3.5rem)]",
@@ -358,6 +364,29 @@ export function Reader({
     </span>
   );
 
+  /** 한 문장 모드의 문장 (시는 행마다 조각으로). 누르면 메뉴, 메모 점은 마지막 조각에 */
+  const currentSpan = (text: string, last: boolean) => (
+    <span
+      onClick={(e) => {
+        e.stopPropagation();
+        if (swipe.current?.moved) return;
+        setSelectedId((cur) => (cur === current.id ? null : current.id));
+      }}
+      className={`rounded-[3px] [box-decoration-break:clone] ${marks.has(current.id) ? "hl" : ""} ${
+        selectedId === current.id
+          ? marks.has(current.id)
+            ? "underline decoration-foreground/45 decoration-2 underline-offset-[0.25em]"
+            : "bg-field"
+          : ""
+      }`}
+    >
+      {text}
+      {last && marks.get(current.id) && (
+        <span className="ml-1.5 inline-block h-[0.3em] w-[0.3em] rounded-full bg-foreground/55 align-[0.35em]" aria-label="메모 있음" />
+      )}
+    </span>
+  );
+
   const roundBtn = "grid h-11 w-11 shrink-0 place-items-center rounded-full";
   const yellowBtn = `${roundBtn} bg-accent text-accent-ink shadow-[0_6px_14px_rgba(255,199,44,0.45)]`;
 
@@ -449,7 +478,7 @@ export function Reader({
           onPointerUp={onPointerUp}
           style={{ touchAction: "pan-y" }}
         >
-          <div lang={language} className={`mx-auto flex w-full flex-1 flex-col justify-center px-7 py-10 ${(ja || ko ? SENTENCE_WIDTH_CJK : SENTENCE_WIDTH_LATIN)[fontSize]}`}>
+          <div lang={language} className={`mx-auto flex w-full flex-1 flex-col justify-center px-7 py-10 ${(verse ? SENTENCE_WIDTH_VERSE : ja || ko ? SENTENCE_WIDTH_CJK : SENTENCE_WIDTH_LATIN)[fontSize]}`}>
             <p className="mb-4 font-sans text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
               {chapter.title}
               {current.label && ` · ${current.label}`}
@@ -457,25 +486,14 @@ export function Reader({
             {/* 시의 문장은 여러 행일 수 있다 ("\n") */}
             <p className={`${serif} whitespace-pre-line leading-[1.5] ${SENTENCE_TEXT[fontSize]}`}>
               {/* 문장을 누르면 메뉴, 문장 밖 빈 곳을 누르면 넘기기 */}
-              <span
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (swipe.current?.moved) return;
-                  setSelectedId((cur) => (cur === current.id ? null : current.id));
-                }}
-                className={`rounded-[3px] [box-decoration-break:clone] ${marks.has(current.id) ? "hl" : ""} ${
-                  selectedId === current.id
-                    ? marks.has(current.id)
-                      ? "underline decoration-foreground/45 decoration-2 underline-offset-[0.25em]"
-                      : "bg-field"
-                    : ""
-                }`}
-              >
-                {current.text}
-                {marks.get(current.id) && (
-                  <span className="ml-1.5 inline-block h-[0.3em] w-[0.3em] rounded-full bg-foreground/55 align-[0.35em]" aria-label="메모 있음" />
-                )}
-              </span>
+              {verse
+                ? // 시: 행마다 한 줄, 화면이 좁아 넘어가는 줄은 내어 써서 시의 행 바꿈과 구분한다
+                  toVerseLines([{ ...current, continuesLine: false }]).map((line, li) => (
+                    <span key={li} className={isProseLine(line) ? "block" : "block pl-[1.5em] -indent-[1.5em]"}>
+                      {currentSpan(line[0].text, line[0].last)}
+                    </span>
+                  ))
+                : currentSpan(current.text, true)}
             </p>
             {index === all.length - 1 && chapter.date && (
               <p className={`${serif} mt-4 text-right text-sm tabular-nums text-muted`}>{chapter.date}</p>
