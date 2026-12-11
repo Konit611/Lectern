@@ -17,6 +17,8 @@ export type BookToSave = {
   genre?: string | null;
   chapters: {
     title: string;
+    originalTitle?: string | null;
+    date?: string | null;
     paragraphs: {
       label: string | null;
       sentences: string[];
@@ -87,6 +89,8 @@ export async function saveBook(db: Db, book: BookToSave, opts: { replace?: boole
           bookId: row.id,
           order: ci,
           title: chapter.title,
+          originalTitle: chapter.originalTitle ?? null,
+          date: chapter.date ?? null,
         })
         .returning({ id: schema.chapters.id });
       

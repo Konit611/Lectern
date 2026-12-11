@@ -7,7 +7,7 @@ import { LONG_SENTENCE_LINES, splitKoreanVerse } from "@/lib/segment/korean";
 import { fetchParsedHtml } from "@/lib/wikisource/api";
 import { collectionSubpages } from "@/lib/wikisource/collection";
 import { COLLECTIONS, type CollectionConfig } from "@/lib/wikisource/collections";
-import { parsePoemHtml } from "@/lib/wikisource/poem";
+import { applyPoemFixes, parseOriginalTitle, parsePoemHtml, splitPoemDate } from "@/lib/wikisource/poem";
 import { RightsError } from "./index";
 import { BookExistsError, saveBook, type BookToSave, type Db, type SaveSummary } from "./save";
 
@@ -65,14 +65,21 @@ export async function importWikisourceCollection(
   for (const [i, page] of pages.entries()) {
     const r = await fetchParsedHtml(page, fetchOpts);
     if (r.downloaded) downloaded++;
-    const stanzas = parsePoemHtml(r.html);
     const title = page.slice(collection.length + 1);
+    const fixes = config.fixes?.[title] ?? [];
+    const { stanzas, date } = splitPoemDate(applyPoemFixes(parsePoemHtml(r.html), fixes));
+    // 초판 제목은 한자가 있을 때만 (띄어쓰기만 다른 것은 같은 제목)
+    const printed = parseOriginalTitle(r.html);
+    const originalTitle = printed && /\p{Script=Han}/u.test(printed) ? printed : null;
     const paragraphs = stanzas.map((lines) => {
       const ss = splitKoreanVerse(lines);
       return { label: null, sentences: ss.map((s) => s.text), continuesLine: ss.map((s) => s.continuesLine) };
     });
-    chapters.push({ title, paragraphs });
-    log(`  ${i + 1}/${pages.length} ${title}: ${stanzas.length} stanzas${r.downloaded ? " (downloaded)" : ""}`);
+    chapters.push({ title, originalTitle, date, paragraphs });
+    log(
+      `  ${i + 1}/${pages.length} ${title}${originalTitle ? ` (${originalTitle})` : ""}: ${stanzas.length} stanzas` +
+        `${date ? ` ${date}` : ""}${fixes.length ? `, ${fixes.length} fix` : ""}${r.downloaded ? " (downloaded)" : ""}`,
+    );
     // 마침표가 거의 없으면 연 하나가 통째로 한 문장이 된다 → 눈으로 확인할 수 있게 알린다
     for (const text of paragraphs.flatMap((p) => p.sentences)) {
       const n = text.split("\n").length;

@@ -10,6 +10,7 @@ import type { SavedHighlight } from "@/lib/highlights/store";
 import { saveProgress } from "@/lib/reader/actions";
 import { saveHighlightColor } from "@/lib/settings/actions";
 import type { ChapterContent } from "@/lib/reader/queries";
+import { isProseLine, toVerseLines } from "@/lib/reader/verse";
 
 type Mode = "paragraph" | "sentence";
 const FONT_SIZES = ["S", "M", "L"] as const;
@@ -396,9 +397,11 @@ export function Reader({
       {mode === "paragraph" ? (
         <article ref={articleRef} lang={language} className="mx-auto w-full max-w-[65ch] flex-1 px-6 pb-36 pt-6 sm:pl-12">
           <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{bookTitle}</p>
-          <h1 className={`mb-6 mt-1 text-3xl font-extrabold tracking-tight ${verse ? "font-serif-ko" : ja ? "font-serif-ja" : ""}`}>
+          <h1 className={`mt-1 text-3xl font-extrabold tracking-tight ${verse ? "font-serif-ko" : ja ? "font-serif-ja" : ""} ${chapter.originalTitle ? "" : "mb-6"}`}>
             {chapter.title}
           </h1>
+          {/* 초판에 인쇄된 제목 (예: 自畵像) */}
+          {chapter.originalTitle && <p className={`${serif} mb-6 mt-1 text-[15px] text-muted`}>{chapter.originalTitle}</p>}
           <div className={`${serif} ${ja ? "leading-[1.95]" : "leading-[1.7]"} ${PARAGRAPH_TEXT[fontSize]}`}>
             {chapter.paragraphs.map((p) => (
               <p key={p.no} className={`relative ${verse ? "mb-[1.6em]" : "mb-[1.1em]"} ${ja && !verse ? "indent-[1em]" : ""}`}>
@@ -410,7 +413,13 @@ export function Reader({
                 {verse
                   ? // 시: 행마다 한 줄, 길어서 넘어가는 줄은 들여 쓴다. 문장은 여러 행에 걸치거나 한 행에 여럿일 수 있다
                     toVerseLines(p.sentences).map((line, li) => (
-                      <span key={li} className="block pl-[1.5em] -indent-[1.5em]">
+                      // 산문시처럼 아주 긴 행은 내어쓰기 없이 문단처럼
+                      <span
+                        key={li}
+                        className={
+                          isProseLine(line) ? "block" : "block pl-[1.5em] -indent-[1.5em]"
+                        }
+                      >
                         {line.map((seg, i) => (
                           <Fragment key={`${seg.s.id}-${seg.part}`}>
                             {i > 0 && " "}
@@ -429,6 +438,8 @@ export function Reader({
               </p>
             ))}
           </div>
+          {/* 시 끝의 날짜: 작게, 오른쪽 */}
+          {chapter.date && <p className={`${serif} mt-2 text-right text-sm tabular-nums text-muted`}>{chapter.date}</p>}
         </article>
       ) : (
         <div
@@ -466,6 +477,9 @@ export function Reader({
                 )}
               </span>
             </p>
+            {index === all.length - 1 && chapter.date && (
+              <p className={`${serif} mt-4 text-right text-sm tabular-nums text-muted`}>{chapter.date}</p>
+            )}
             {nextSentence && (
               <p className={`${serif} mt-6 line-clamp-2 whitespace-pre-line text-base leading-relaxed text-faint`} aria-hidden>
                 {nextSentence.text}
@@ -689,19 +703,4 @@ function NoteSheet({
       </form>
     </div>
   );
-}
-
-/** 시의 연 → 화면의 행들. 문장 안의 "\n"에서 행을 바꾸고, continuesLine이 아닌 문장은 새 행에서 시작한다 */
-function toVerseLines<T extends { text: string; continuesLine: boolean }>(
-  sentences: T[],
-): { s: T; text: string; part: number; last: boolean }[][] {
-  const lines: { s: T; text: string; part: number; last: boolean }[][] = [];
-  sentences.forEach((s, i) => {
-    const parts = s.text.split("\n");
-    parts.forEach((text, part) => {
-      if (part > 0 || i === 0 || !s.continuesLine) lines.push([]);
-      lines[lines.length - 1].push({ s, text, part, last: part === parts.length - 1 });
-    });
-  });
-  return lines;
 }

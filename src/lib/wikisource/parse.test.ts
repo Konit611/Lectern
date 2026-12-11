@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { cacheFile } from "./api";
 import { collectionSubpages } from "./collection";
-import { parsePoemHtml } from "./poem";
+import { COLLECTIONS } from "./collections";
+import { applyPoemFixes, parseOriginalTitle, parsePoemHtml, splitPoemDate } from "./poem";
 
 const COLLECTION = "하늘과 바람과 별과 시 (1948년)";
 const cached = (title: string) => JSON.parse(readFileSync(cacheFile("data/raw/wikisource", title), "utf8")).html as string;
@@ -76,5 +77,49 @@ describe("parsePoemHtml", () => {
 
   it("throws when there is no poem text", () => {
     expect(() => parsePoemHtml("<div>nothing</div>")).toThrow();
+  });
+});
+
+describe("parseOriginalTitle", () => {
+  it("reads the title printed in the 1948 edition", () => {
+    expect(parseOriginalTitle(cached(`${COLLECTION}/자화상`))).toBe("自畵像");
+    expect(parseOriginalTitle(cached(`${COLLECTION}/서시`))).toBe("序詩");
+    expect(parseOriginalTitle(cached(`${COLLECTION}/태초의 아침`))).toBe("太初의 아츰");
+    expect(parseOriginalTitle(cached(`${COLLECTION}/별 헤는 밤`))).toBe("별 헤는 밤");
+    expect(parseOriginalTitle("<div class=\"prp-pages-output\"><p>x</p></div>")).toBeNull();
+  });
+});
+
+describe("splitPoemDate", () => {
+  it("takes a one-line date stanza off the end", () => {
+    expect(splitPoemDate([["가"], ["(1941. 11. 20)"]])).toEqual({ stanzas: [["가"]], date: "(1941. 11. 20)" });
+    expect(splitPoemDate([["가"], ["나"]])).toEqual({ stanzas: [["가"], ["나"]], date: null });
+    expect(splitPoemDate([["가", "(1941)"]])).toEqual({ stanzas: [["가", "(1941)"]], date: null });
+  });
+});
+
+describe("applyPoemFixes", () => {
+  it("starts a new stanza or joins a word cut at a page break", () => {
+    const st = [["a", "b", "c"], ["d", "e"]];
+    expect(applyPoemFixes(st, [{ stanzaBreakBefore: "b", note: "" }])).toEqual([["a"], ["b", "c"], ["d", "e"]]);
+    expect(applyPoemFixes(st, [{ joinBefore: "e", note: "" }])).toEqual([["a", "b", "c"], ["de"]]);
+    expect(st).toEqual([["a", "b", "c"], ["d", "e"]]); // 원본은 그대로
+  });
+
+  it("throws when the line is missing, ambiguous or already starts a stanza", () => {
+    expect(() => applyPoemFixes([["a"]], [{ joinBefore: "z", note: "" }])).toThrow(/found 0/);
+    expect(() => applyPoemFixes([["a", "ab"]], [{ joinBefore: "a", note: "" }])).toThrow(/found 2/);
+    expect(() => applyPoemFixes([["a", "b"]], [{ stanzaBreakBefore: "a", note: "" }])).toThrow(/already/);
+  });
+
+  it("fixes the 1948 collection's page breaks", () => {
+    const fixes = COLLECTIONS[COLLECTION].fixes!;
+    const fixed = (t: string) => applyPoemFixes(parsePoemHtml(cached(`${COLLECTION}/${t}`)), fixes[t]);
+    expect(fixed("병원").flat().some((l) => l.endsWith("健康도 速히 回復되기를 바라며 그가 누웠던 자리에 누워 본다."))).toBe(true);
+    expect(fixed("사랑스런 추억").flat().some((l) => l.includes("下宿房에서, 옛거리에"))).toBe(true);
+    const cross = fixed("십자가");
+    expect(cross.find((s) => s[0] === "목아지를 드리우고")).toHaveLength(4);
+    // 모든 교정이 원문에서 정확히 한 줄을 찾는다
+    for (const t of Object.keys(fixes)) expect(() => fixed(t)).not.toThrow();
   });
 });

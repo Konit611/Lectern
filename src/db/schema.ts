@@ -41,6 +41,10 @@ export const chapters = pgTable(
       .references(() => books.id, { onDelete: "cascade" }),
     order: integer("order").notNull(),
     title: text("title").notNull(),
+    /** 초판에 인쇄된 제목이 다를 때 (시: 自畵像). 없으면 null */
+    originalTitle: text("original_title"),
+    /** 시 끝의 날짜 줄 (예: "(1941. 11. 20)"). 문장이 아니라 시의 정보. 없으면 null */
+    date: text("date"),
   },
   (t) => [uniqueIndex("chapters_book_order_uq").on(t.bookId, t.order)],
 ).enableRLS();

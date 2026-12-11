@@ -3,6 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { and, asc, count, eq, max, min, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { books, chapters, progress, sentences } from "@/db/schema";
+import { isProseLine, toVerseLines } from "./verse";
 
 export type BookListItem = {
   id: number;
@@ -74,7 +75,18 @@ export async function listBooks(): Promise<BookListItem[]> {
   });
 }
 
-export type TocChapter = { order: number; title: string; sentences: number; firstOrder: number };
+export type TocChapter = {
+  order: number;
+  title: string;
+  /** 초판 제목 (시: 自畵像). 없으면 null */
+  originalTitle: string | null;
+  sentences: number;
+  /** 시의 화면 행 수 (산문은 0) */
+  lines: number;
+  /** 시 가운데 산문시 (아주 긴 행이 있음): 목차에 행 수 대신 "산문시" */
+  prosePoem: boolean;
+  firstOrder: number;
+};
 export type BookToc = {
   id: number;
   title: string;
@@ -98,6 +110,8 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
     .select({
       order: chapters.order,
       title: chapters.title,
+      originalTitle: chapters.originalTitle,
+      id: chapters.id,
       sentences: count(sentences.id),
       firstOrder: min(sentences.order),
     })
@@ -106,10 +120,35 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
     .where(eq(chapters.bookId, bookId))
     .groupBy(chapters.id)
     .orderBy(asc(chapters.order));
+  // 시: 화면 행 수와 산문시 여부를 읽기 화면과 같은 규칙으로 센다
+  const verse = new Map<number, { lines: number; prose: boolean }>();
+  if (book.form === "verse") {
+    const rows = await db
+      .select({ chapterId: sentences.chapterId, no: sentences.paragraphNo, text: sentences.text, continuesLine: sentences.continuesLine })
+      .from(sentences)
+      .where(eq(sentences.bookId, bookId))
+      .orderBy(asc(sentences.order));
+    const stanzas = new Map<string, { chapterId: number; ss: typeof rows }>();
+    for (const r of rows) {
+      const k = `${r.chapterId}:${r.no}`;
+      if (!stanzas.has(k)) stanzas.set(k, { chapterId: r.chapterId, ss: [] });
+      stanzas.get(k)!.ss.push(r);
+    }
+    for (const { chapterId, ss } of stanzas.values()) {
+      const lines = toVerseLines(ss);
+      const v = verse.get(chapterId) ?? { lines: 0, prose: false };
+      v.lines += lines.length;
+      v.prose ||= lines.some(isProseLine);
+      verse.set(chapterId, v);
+    }
+  }
   const tocChapters = chs.map((c) => ({
     order: c.order,
     title: c.title,
+    originalTitle: c.originalTitle,
     sentences: c.sentences,
+    lines: verse.get(c.id)?.lines ?? 0,
+    prosePoem: verse.get(c.id)?.prose ?? false,
     firstOrder: c.firstOrder ?? 0,
   }));
   return {
@@ -126,7 +165,15 @@ export async function getBookToc(bookId: number): Promise<BookToc | null> {
 
 export type ReaderSentence = { id: number; order: number; text: string; continuesLine: boolean };
 export type ReaderParagraph = { no: number; label: string | null; sentences: ReaderSentence[] };
-export type ChapterContent = { order: number; title: string; paragraphs: ReaderParagraph[] };
+export type ChapterContent = {
+  order: number;
+  title: string;
+  /** 초판 제목 (시: 自畵像). 없으면 null */
+  originalTitle: string | null;
+  /** 시 끝의 날짜 줄. 없으면 null */
+  date: string | null;
+  paragraphs: ReaderParagraph[];
+};
 
 /** 장 하나의 본문. 책 전체를 한 번에 불러오지 않는다 */
 export async function getChapter(bookId: number, chapterOrder: number): Promise<ChapterContent | null> {
@@ -161,7 +208,7 @@ export async function getChapter(bookId: number, chapterOrder: number): Promise<
     }
     p.sentences.push({ id: r.id, order: r.order, text: r.text, continuesLine: r.continuesLine });
   }
-  return { order: chapter.order, title: chapter.title, paragraphs };
+  return { order: chapter.order, title: chapter.title, originalTitle: chapter.originalTitle, date: chapter.date, paragraphs };
 }
 
 export type ReadingPosition = { sentenceId: number; chapterOrder: number };

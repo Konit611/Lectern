@@ -125,9 +125,12 @@ async function Toc({ params, searchParams }: Pick<PageProps<"/books/[id]">, "par
                     {done ? <IconCheck className="h-4 w-4" /> : i + 1}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-sm font-bold ${verse ? "font-serif-ko" : titleFont(toc.language)}`}>{c.title}</span>
+                    <span className={`block truncate text-sm font-bold ${verse ? "font-serif-ko" : titleFont(toc.language)}`}>
+                      {c.title}
+                      {c.originalTitle && <span className="ml-1.5 font-normal text-muted">{c.originalTitle}</span>}
+                    </span>
                     <span className="mt-0.5 block text-[11px] text-muted">
-                      {verse ? `${c.sentences}행` : `${c.sentences}문장`}
+                      {verse ? (c.prosePoem ? `산문시 · ${c.sentences}문장` : `${c.lines}행`) : `${c.sentences}문장`}
                     </span>
                   </span>
                   {current && (
