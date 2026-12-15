@@ -14,6 +14,9 @@
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
     "eval:sentences": "tsx scripts/eval-sentences.ts",
+    "explain": "tsx scripts/explain.ts",
+    "test:explain:db": "node --import tsx --test src/lib/explanations/db.node.ts",
+    "test:explain": "node --import tsx --test src/lib/explanations/core.node.ts",
     "import:book": "tsx scripts/import.ts",
     "import:wikisource": "tsx scripts/import-wikisource.ts"
   },

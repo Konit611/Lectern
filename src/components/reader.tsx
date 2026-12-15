@@ -1,5 +1,6 @@
 "use client";
 // 읽기 화면: ① 문단 전체 ② 한 문장씩. 두 모드는 "지금 문장"을 공유해서 바꿔도 같은 자리에 있다.
+import { ExplanationLanguages, ExplanationSheet, locales } from "./explanation-sheet";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -42,10 +43,11 @@ const HEADER_PX = 64;
 const PEEK_RESUME_SENTENCES = 10;
 
 // ── 기기별 설정 (localStorage). 서버 렌더에서는 기본값 ──────────────────────────
+const memoryPrefs = new Map<string, string>();
 const prefListeners = new Set<() => void>();
 function readPref<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
-    const v = localStorage.getItem(key);
+    const v = memoryPrefs.get(key) ?? localStorage.getItem(key);
     return v && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
   } catch {
     return fallback;
@@ -54,8 +56,9 @@ function readPref<T extends string>(key: string, allowed: readonly T[], fallback
 function writePref(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
+    memoryPrefs.delete(key);
   } catch {
-    // 저장이 막힌 환경(사생활 보호 모드 등)에서는 이번 화면에서만 쓴다
+    memoryPrefs.set(key, value);
   }
   prefListeners.forEach((l) => l());
 }
@@ -115,6 +118,8 @@ export function Reader({
   const serif = ja ? "font-serif-ja" : ko ? "font-serif-ko break-keep" : "font-serif";
   const [mode, setMode] = usePref<Mode>("lectern.mode", ["paragraph", "sentence"], "paragraph");
   const [fontSize, setFontSize] = usePref<FontSize>("lectern.fontSize", FONT_SIZES, "M");
+  const [locale, chooseLocale] = usePref<(typeof locales)[number]>("lectern.explanationLocale", locales, "en");
+  const [explainFor, setExplainFor] = useState<number | null>(null);
   const [hlColor, setHlColor] = useState(highlightColor);
   const [currentId, setCurrentId] = useState(initialSentenceId);
   const [selectedId, setSelectedId] = useState<number | null>(peekSentenceId);
@@ -234,7 +239,7 @@ export function Reader({
   }, [index, all, prevChapter, goChapter]);
 
   useEffect(() => {
-    if (mode !== "sentence" || noteFor != null || settingsOpen) return;
+    if (mode !== "sentence" || noteFor != null || explainFor != null || settingsOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
         e.preventDefault();
@@ -246,19 +251,19 @@ export function Reader({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode, next, prev, noteFor, settingsOpen]);
+  }, [mode, next, prev, noteFor, explainFor, settingsOpen]);
 
   // Esc: 열린 것을 닫는다 (메모 시트 → 설정 → 선택)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (explainFor != null || e.key !== "Escape") return;
       if (noteFor != null) setNoteFor(null);
       else if (settingsOpen) setSettingsOpen(false);
       else setSelectedId(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [noteFor, settingsOpen]);
+  }, [noteFor, settingsOpen, explainFor]);
 
   // ── 문단 모드: 처음과 모드 전환 때 지금 문장으로 스크롤, 스크롤하면 지금 문장 갱신 ───
   const articleRef = useRef<HTMLElement>(null);
@@ -407,7 +412,7 @@ export function Reader({
             type="button"
             onClick={() => setSettingsOpen((o) => !o)}
             className={`${roundBtn} h-10 w-10 font-serif text-sm font-bold ${settingsOpen ? "bg-foreground text-background" : "bg-field"}`}
-            aria-label="보기 설정 (글자 크기, 하이라이트 색)"
+            aria-label="보기 설정 (글자 크기, 하이라이트 색, 해설 언어)"
             aria-expanded={settingsOpen}
           >
             Aa
@@ -555,7 +560,7 @@ export function Reader({
           <div
             role="dialog"
             aria-label="보기 설정"
-            className="fixed right-4 top-[calc(env(safe-area-inset-top)+4.25rem)] z-30 w-64 rounded-2xl bg-background p-4 shadow-[0_12px_40px_rgba(0,0,0,0.18)] ring-1 ring-line"
+            className="fixed right-4 top-[calc(env(safe-area-inset-top)+4.25rem)] z-30 max-h-[calc(100dvh-6rem)] w-64 overflow-y-auto rounded-2xl bg-background p-4 shadow-[0_12px_40px_rgba(0,0,0,0.18)] ring-1 ring-line"
           >
             <p className="text-[11px] font-bold text-muted">글자 크기</p>
             <div className="mt-2 grid grid-cols-3 gap-1 rounded-full bg-field p-1">
@@ -590,12 +595,14 @@ export function Reader({
                 </button>
               ))}
             </div>
+            <p className="mt-4 mb-2 text-[11px] font-bold text-muted">해설 언어</p>
+            <ExplanationLanguages locale={locale} choose={chooseLocale} />
           </div>
         </>
       )}
 
       {/* 고른 문장의 메뉴 (두 모드 공통) */}
-      {selectedId != null && noteFor == null && (
+      {selectedId != null && noteFor == null && explainFor == null && (
         <div className="fixed inset-x-0 bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.75rem)] z-20 px-4">
           <div className="mx-auto max-w-md rounded-2xl bg-foreground text-background shadow-[0_12px_32px_rgba(0,0,0,0.25)]">
             {marks.get(selectedId) && (
@@ -610,18 +617,28 @@ export function Reader({
             <div className="flex items-center gap-1 p-1.5">
               <button
                 type="button"
-                onClick={() => void toggleHighlight(selectedId)}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-[13px] font-bold hover:bg-background/10"
+                onClick={() => setExplainFor(selectedId)}
+                aria-haspopup="dialog"
+                className="flex h-10 shrink-0 items-center justify-center gap-1 rounded-xl bg-accent px-3 text-[13px] font-bold text-accent-ink"
               >
-                <IconMarker className="h-4 w-4" />
-                {marks.has(selectedId) ? "하이라이트 지우기" : "하이라이트"}
+                해설
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleHighlight(selectedId)}
+                aria-label={marks.has(selectedId) ? "하이라이트 해제" : "하이라이트"}
+                aria-pressed={marks.has(selectedId)}
+                className="flex h-10 grow items-center justify-center gap-2 rounded-xl text-xs font-bold whitespace-nowrap hover:bg-background/10 sm:text-[13px]"
+              >
+                <IconMarker className="hidden h-4 w-4 sm:block" />
+                {marks.has(selectedId) ? "하이라이트 해제" : "하이라이트"}
               </button>
               <button
                 type="button"
                 onClick={() => setNoteFor(selectedId)}
-                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-[13px] font-bold hover:bg-background/10"
+                className="flex h-10 grow items-center justify-center gap-2 rounded-xl text-xs font-bold whitespace-nowrap hover:bg-background/10 sm:text-[13px]"
               >
-                <IconNote className="h-4 w-4" />
+                <IconNote className="hidden h-4 w-4 sm:block" />
                 {marks.get(selectedId) ? "메모 고치기" : "메모"}
               </button>
               <button
@@ -635,6 +652,20 @@ export function Reader({
             </div>
           </div>
         </div>
+      )}
+
+      {explainFor != null && (
+        <ExplanationSheet
+          key={explainFor}
+          sentenceId={explainFor}
+          original={all.find(s => s.id === explainFor)?.text ?? ""}
+          language={language}
+          serif={serif}
+          size={PARAGRAPH_TEXT[fontSize]}
+          locale={locale}
+          choose={chooseLocale}
+          onDismiss={() => setExplainFor(null)}
+        />
       )}
 
       {noteFor != null && (

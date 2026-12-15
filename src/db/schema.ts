@@ -2,7 +2,10 @@
 // 모든 테이블에 RLS를 켜고 정책은 두지 않는다: Supabase REST API(anon 키)로는 못 읽고,
 // 앱은 postgres 역할(소유자, RLS 무시)로 직접 연결한다.
 // 문장마다 고정 id가 있어야 v0.2 하이라이트·v0.3 설명을 붙일 수 있다 → 한 번 나눈 문장은 다시 나누지 않는다.
+import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
+  check,
   bigint,
   boolean,
   bigserial,
@@ -121,3 +124,25 @@ export type Chapter = typeof chapters.$inferSelect;
 export type Sentence = typeof sentences.$inferSelect;
 export type Progress = typeof progress.$inferSelect;
 export type Highlight = typeof highlights.$inferSelect;
+
+export const explanations = pgTable("explanations", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  sentenceId: bigint("sentence_id", { mode: "number" }).notNull()
+    .references(() => sentences.id, { onDelete: "cascade" }),
+  locale: text("locale").notNull(),
+  revision: integer("revision").notNull(),
+  sourceExplanationId: bigint("source_explanation_id", { mode: "number" })
+    .references((): AnyPgColumn => explanations.id, { onDelete: "cascade" }),
+  promptVersion: text("prompt_version").notNull(),
+  model: text("model").notNull(),
+  inputHash: text("input_hash").notNull(),
+  body: text("body").notNull(),
+  reflection: text("reflection"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+}, (t) => [
+  uniqueIndex("explanation_revision").on(t.sentenceId, t.locale, t.revision),
+  uniqueIndex("explanation_live").on(t.sentenceId, t.locale).where(sql`${t.publishedAt} is not null`),
+  check("explanation_source", sql`(${t.locale} = 'en') = (${t.sourceExplanationId} is null)`),
+  check("explanation_content", sql`length(trim(${t.body})) > 0 and ${t.revision} > 0`),
+]).enableRLS();
